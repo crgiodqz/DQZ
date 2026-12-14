@@ -15,3 +15,5 @@ sparrow = { git = "https://github.com/JeroenGar/sparrow", rev = "6186a79" }
 jagua-rs = { version = "=2.0.0", features = ["spp"] }
 rand = "0.10"
 png = "0.18"
+# Huellas SHA-256 de recursos y del PDF de entrada (MIT/Apache-2.0).
+sha2 = "0.11"

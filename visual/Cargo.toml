@@ -1,0 +1,13 @@
+[package]
+name = "dqz_visual"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dqz_motor = { path = "../motor" }
+lopdf = { version = "0.48", default-features = false, features = ["rayon"] }
+# pdfium (MIT/Apache-2.0); la biblioteca se carga en tiempo de ejecucion.
+pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+png = "0.18"

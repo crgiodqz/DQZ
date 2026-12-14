@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 dqz_motor = { path = "../motor" }
+dqz_visual = { path = "../visual" }
 lopdf = { version = "0.48", default-features = false, features = ["rayon"] }
 serde_json = "1"
 serde = "1"

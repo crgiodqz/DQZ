@@ -16,12 +16,12 @@ use std::rc::Rc;
 
 use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Error máximo al aplanar curvas, en mm.
 pub const TOLERANCIA_MM: f64 = 0.2;
 
-const MM_POR_PUNTO: f64 = 25.4 / 72.0;
+pub const MM_POR_PUNTO: f64 = 25.4 / 72.0;
 const MAX_DESCOMPRIMIDO: usize = 512 << 20;
 const MAX_PROFUNDIDAD_FORM: usize = 32;
 const MAX_OPERADORES: usize = 20_000_000;
@@ -34,7 +34,7 @@ pub struct Punto {
     pub y: f64,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Caja {
     pub xmin: f64,
     pub ymin: f64,
@@ -164,6 +164,9 @@ pub struct Objeto {
 pub struct Pagina {
     /// MediaBox en mm.
     pub mediabox: Caja,
+    /// `/UserUnit` de la página (1 si no tiene): una unidad del espacio de
+    /// usuario mide `unidad` puntos.
+    pub unidad: f64,
     pub objetos: Vec<Objeto>,
     pub advertencias: Vec<String>,
 }
@@ -198,11 +201,8 @@ pub fn leer_pdf(ruta: &Path) -> Result<Pagina, ErrorPdf> {
 
 /// Interpreta la página 1 de un documento ya cargado.
 pub fn leer_documento(doc: &Document) -> Result<Pagina, ErrorPdf> {
-    let id = doc.page_iter().next().ok_or(ErrorPdf::SinPaginas)?;
-    let unidad = heredado(doc, id, b"UserUnit")
-        .and_then(numero)
-        .filter(|u| *u > 0.0)
-        .unwrap_or(1.0);
+    let id = pagina_principal(doc)?;
+    let unidad = unidad_de_usuario(doc, id);
     let escala = MM_POR_PUNTO * unidad;
 
     let mut interprete = Interprete::nuevo(doc);
@@ -221,31 +221,68 @@ pub fn leer_documento(doc: &Document) -> Result<Pagina, ErrorPdf> {
         .and_then(|o| o.as_dict().ok())
         .unwrap_or(&vacio);
 
-    // Varios streams de /Contents se leen como uno solo.
+    let (contenido, avisos) = contenido_pagina(doc, id);
+    for a in avisos {
+        interprete.avisar(a);
+    }
+
+    interprete.ejecutar(&contenido, recursos, Estado::inicial(escala), None, None);
+    Ok(Pagina {
+        mediabox,
+        unidad,
+        objetos: interprete.objetos,
+        advertencias: interprete.advertencias,
+    })
+}
+
+/// La página que se analiza (la primera).
+pub fn pagina_principal(doc: &Document) -> Result<ObjectId, ErrorPdf> {
+    doc.page_iter().next().ok_or(ErrorPdf::SinPaginas)
+}
+
+/// `/UserUnit` de la página, o 1.
+pub fn unidad_de_usuario(doc: &Document, pagina: ObjectId) -> f64 {
+    heredado(doc, pagina, b"UserUnit")
+        .and_then(numero)
+        .filter(|u| *u > 0.0)
+        .unwrap_or(1.0)
+}
+
+/// Contenido de la página ya descomprimido. Varios streams de /Contents se
+/// leen como uno solo, separados por un salto de línea. Devuelve también lo
+/// que no se pudo leer.
+pub fn contenido_pagina(doc: &Document, pagina: ObjectId) -> (Vec<u8>, Vec<&'static str>) {
     let mut contenido = Vec::new();
-    for parte in doc.get_page_contents(id) {
+    let mut avisos = Vec::new();
+    for parte in doc.get_page_contents(pagina) {
         match doc.get_object(parte).and_then(Object::as_stream) {
             Ok(s) => match descomprimir(s) {
                 Some(b) => {
                     contenido.extend_from_slice(&b);
                     contenido.push(b'\n');
                 }
-                None => interprete.avisar("no se pudo descomprimir el contenido de la página"),
+                None => avisos.push("no se pudo descomprimir el contenido de la página"),
             },
-            Err(_) => interprete.avisar("falta un stream de contenido de la página"),
+            Err(_) => avisos.push("falta un stream de contenido de la página"),
         }
     }
+    (contenido, avisos)
+}
 
-    interprete.ejecutar(&contenido, recursos, Estado::inicial(escala), None, None);
-    Ok(Pagina {
-        mediabox,
-        objetos: interprete.objetos,
-        advertencias: interprete.advertencias,
-    })
+/// Operaciones de un content stream, igual que las recorre el intérprete. El
+/// booleano es `false` si hubo basura y se cortó la lectura.
+pub fn operaciones(contenido: &[u8]) -> (Vec<lopdf::content::Operation>, bool) {
+    match Content::decode_strict(contenido) {
+        Ok(c) => (c.operations, true),
+        Err(_) => (
+            Content::decode_iter(contenido).map_while(Result::ok).collect(),
+            false,
+        ),
+    }
 }
 
 /// Atributo de la página, buscando hacia arriba en el árbol de páginas.
-fn heredado<'a>(doc: &'a Document, mut id: ObjectId, clave: &[u8]) -> Option<&'a Object> {
+pub fn heredado<'a>(doc: &'a Document, mut id: ObjectId, clave: &[u8]) -> Option<&'a Object> {
     for _ in 0..64 {
         let dic = doc.get_dictionary(id).ok()?;
         if let Ok(o) = dic.get(clave) {
@@ -534,15 +571,10 @@ impl<'a> Interprete<'a> {
         let mut texto = Matriz::IDENTIDAD;
 
         // La lectura estricta detecta basura que la otra saltea en silencio.
-        let operaciones = match Content::decode_strict(contenido) {
-            Ok(c) => c.operations,
-            Err(_) => {
-                self.avisar("contenido ilegible: se ignoró el resto de un stream");
-                Content::decode_iter(contenido)
-                    .map_while(Result::ok)
-                    .collect()
-            }
-        };
+        let (operaciones, completas) = operaciones(contenido);
+        if !completas {
+            self.avisar("contenido ilegible: se ignoró el resto de un stream");
+        }
 
         for (indice, operacion) in operaciones.into_iter().enumerate() {
             if self.lleno() {

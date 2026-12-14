@@ -17,3 +17,6 @@ dist/
 # Configuración local
 .claude/settings.local.json
 .env
+
+# Binarios de terceros (pdfium)
+*.dll
