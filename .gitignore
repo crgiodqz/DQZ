@@ -1,0 +1,19 @@
+# Trabajo de la usuaria: nunca al repo (es público)
+*.pdf
+*.cdr
+*.ai
+*.eps
+/muestras/
+
+# Compilados y dependencias
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+target/
+build/
+dist/
+
+# Configuración local
+.claude/settings.local.json
+.env
