@@ -1,0 +1,17 @@
+[package]
+name = "dqz_motor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lopdf = { version = "0.48", default-features = false, features = ["rayon"] }
+serde = { version = "1", features = ["derive"] }
+# Unión y agrandado de polígonos (MIT/Apache-2.0); misma versión que usa jagua-rs.
+geo = { version = "0.33", default-features = false }
+# Motor de acomodo: sparrow (MIT) sobre jagua-rs (MPL-2.0), sin modificar.
+sparrow = { git = "https://github.com/JeroenGar/sparrow", rev = "6186a79" }
+jagua-rs = { version = "=2.0.0", features = ["spp"] }
+rand = "0.10"
+png = "0.18"
