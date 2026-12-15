@@ -215,7 +215,7 @@ impl OpcionesCli {
     fn leer(args: &[&str]) -> Result<Self, String> {
         let mut op = OpcionesCli {
             ancho_cm: f64::NAN,
-            sep_cm: 1.0,
+            sep_cm: 0.5,
             salida: PathBuf::new(),
             marco: false,
             giro: 90.0,

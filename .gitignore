@@ -20,3 +20,6 @@ dist/
 
 # Binarios de terceros (pdfium)
 *.dll
+
+# Esquemas que genera tauri-build
+/app/gen/

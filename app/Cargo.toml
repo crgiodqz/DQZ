@@ -1,0 +1,37 @@
+[package]
+name = "dqz-app"
+description = "DQZ: acomodar piezas de moldería para sublimar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# El ejecutable se llama DQZ.exe.
+[[bin]]
+name = "DQZ"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+dqz_motor = { path = "../motor" }
+tauri = { version = "2", features = [] }
+# Diálogos nativos de abrir y guardar (MIT/Apache-2.0).
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Arrastrar el PDF resultante hacia otros programas (OLE). Misma versión que
+# ya trae Tauri, así no se compila otra copia.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+] }
+# La macro #[implement] la pide con su nombre propio.
+windows-core = "0.62"

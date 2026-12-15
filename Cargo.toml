@@ -1,5 +1,5 @@
 [workspace]
-members = ["motor", "cli", "visual"]
+members = ["motor", "cli", "visual", "app"]
 resolver = "3"
 
 [workspace.package]

@@ -92,6 +92,8 @@ pub enum Motivo {
 #[derive(Clone, Debug, Serialize)]
 pub struct Descarte {
     pub objetos: Vec<usize>,
+    /// Contorno (mm de página), para mostrarlo en gris.
+    pub contorno: Vec<Punto>,
     pub caja: Caja,
     pub area: f64,
     pub motivo: Motivo,
@@ -157,6 +159,7 @@ pub fn detectar(pagina: &Pagina, op: &Opciones) -> Deteccion {
     let descartar = |det: &mut Deteccion, g: &Grupo0, motivo, dudoso| {
         det.descartes.push(Descarte {
             objetos: g.miembros.iter().map(|&c| cands[c].objeto).collect(),
+            contorno: g.contorno.clone(),
             caja: g.caja,
             area: g.area,
             motivo,

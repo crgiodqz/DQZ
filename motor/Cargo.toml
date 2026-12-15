@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 lopdf = { version = "0.48", default-features = false, features = ["rayon"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 # Unión y agrandado de polígonos (MIT/Apache-2.0); misma versión que usa jagua-rs.
 geo = { version = "0.33", default-features = false }
 # Motor de acomodo: sparrow (MIT) sobre jagua-rs (MPL-2.0), sin modificar.

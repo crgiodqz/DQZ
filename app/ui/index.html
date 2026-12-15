@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="es" data-tema="oscuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DQZ</title>
+<script src="tema.js"></script>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<!--
+  Pantallas y su tarea:
+  - Abrir: la usuaria llega con un PDF de Corel. Ve primero una zona grande "Arrastrá el PDF..." y un botón "Elegir PDF".
+  - Revisar piezas: confirma qué se acomoda. Ve primero la hoja con cada pieza numerada y tildada, y a la derecha
+    ancho, separación y grupos. Botón principal "Acomodar".
+  - Acomodar: espera y exporta. Ve primero el pliego dibujado que se va ACORTANDO en vivo (el gesto propio) con el
+    largo en cm. Pie fijo: "Exportar PDF", "Abrir carpeta" y el archivo arrastrable.
+
+  Los íconos son de Lucide (https://lucide.dev), licencia ISC:
+  Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
+  All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+  Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
+  granted, provided that the above copyright notice and this permission notice appear in all copies.
+-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="i-file-down" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></symbol>
+  <symbol id="i-rotate-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-layout-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-panel-right" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
+  <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+</svg>
+
+<header id="barra">
+  <span class="marca">DQZ</span>
+  <nav class="pasos" aria-label="Pasos">
+    <button class="paso" id="paso-abrir" type="button"><span class="n" aria-hidden="true">1</span><span class="t">Abrir</span></button>
+    <button class="paso" id="paso-revisar" type="button"><span class="n" aria-hidden="true">2</span><span class="t">Revisar piezas</span></button>
+    <button class="paso" id="paso-acomodar" type="button"><span class="n" aria-hidden="true">3</span><span class="t">Acomodar</span></button>
+  </nav>
+  <button class="btn suave" id="b-lateral" type="button" aria-pressed="true" title="Mostrar u ocultar el panel"><svg class="i"><use href="#i-panel-right"/></svg><span>Panel</span></button>
+  <button class="btn suave" id="b-config" type="button" aria-pressed="false" title="Configuración (Ctrl+,)"><svg class="i"><use href="#i-sliders"/></svg><span>Configuración</span></button>
+</header>
+
+<div id="cuerpo">
+  <main id="escenario" aria-live="polite">
+    <div id="banners"></div>
+
+    <section id="vacio" class="zona" aria-labelledby="vacio-t">
+      <div class="interior">
+        <svg class="i grande"><use href="#i-upload"/></svg>
+        <h2 id="vacio-t">Arrastrá el PDF que exportaste de CorelDRAW</h2>
+        <p>Soltalo en cualquier parte de esta ventana. También podés soltarlo sobre el acceso directo de DQZ.</p>
+        <button class="btn primario" id="b-elegir" type="button" title="Elegir PDF (Ctrl+O)"><svg class="i"><use href="#i-folder-open"/></svg>Elegir PDF <span class="kbd">Ctrl+O</span></button>
+      </div>
+    </section>
+
+    <section id="cargando" class="zona" hidden aria-labelledby="carg-t">
+      <div class="interior">
+        <svg class="i grande cargando" style="animation:giro 900ms linear infinite"><use href="#i-loader"/></svg>
+        <h2 id="carg-t">Leyendo <span id="carg-archivo"></span></h2>
+        <div class="progreso" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="carg-barra"><i></i></div>
+        <p id="carg-etapa" class="num">Abriendo el PDF…</p>
+        <button class="btn" id="b-cancelar-analisis" type="button" title="Cancelar (Esc)"><svg class="i"><use href="#i-x"/></svg>Cancelar <span class="kbd">Esc</span></button>
+      </div>
+    </section>
+
+    <div id="lienzo-wrap" hidden>
+      <canvas id="lienzo" tabindex="0" role="img" aria-label="Vista de las piezas. Con el teclado: más y menos para acercar, flechas para mover, cero para ajustar."></canvas>
+      <div class="pista pista-panel" id="pista-modo" hidden></div>
+      <div class="pista" id="pista">Rueda: acercar · Arrastrá para mover · Clic en una pieza: tildar</div>
+      <div class="herramientas" role="group" aria-label="Zoom">
+        <button class="btn suave icono chico" id="z-menos" type="button" title="Alejar (−)" aria-label="Alejar"><svg class="i"><use href="#i-minus"/></svg></button>
+        <span class="zoom num" id="z-valor" aria-live="off">100 %</span>
+        <button class="btn suave icono chico" id="z-mas" type="button" title="Acercar (+)" aria-label="Acercar"><svg class="i"><use href="#i-plus"/></svg></button>
+        <button class="btn suave icono chico" id="z-ajustar" type="button" title="Ajustar a la ventana (0)" aria-label="Ajustar a la ventana"><svg class="i"><use href="#i-maximize"/></svg></button>
+      </div>
+    </div>
+  </main>
+
+  <aside id="lateral" aria-label="Panel">
+    <!-- Revisar -->
+    <div id="p-revisar" hidden style="display:flex;flex-direction:column;min-height:0;flex:1">
+      <div class="panel-cab"><h2>Revisar piezas</h2><span class="t-sec t-chico num" id="r-cuenta"></span></div>
+      <div class="panel-cuerpo">
+        <section>
+          <div class="fila">
+            <label class="campo">Ancho del recuadro
+              <div class="entrada-unidad"><input type="text" inputmode="decimal" id="in-ancho" autocomplete="off"><span>cm</span></div>
+              <span class="ayuda" id="ay-ancho"></span>
+              <span class="error-campo" id="er-ancho" hidden></span>
+            </label>
+            <label class="campo">Separación
+              <div class="entrada-unidad"><input type="text" inputmode="decimal" id="in-sep" autocomplete="off"><span>cm</span></div>
+              <span class="error-campo" id="er-sep" hidden></span>
+            </label>
+          </div>
+          <label class="casilla" id="l-solo-marco" hidden><input type="checkbox" id="solo-marco"> Solo lo que está dentro del marco</label>
+        </section>
+        <section id="r-avisos"></section>
+        <section>
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <h3>Piezas</h3>
+            <span><button class="btn suave chico" id="b-todas" type="button">Tildar todas</button><button class="btn suave chico" id="b-ninguna" type="button">Quitar todas</button></span>
+          </div>
+          <div class="lista-grupos" id="grupos"></div>
+        </section>
+        <section id="r-detalle-sec" hidden>
+          <details class="plegable"><summary><svg class="i"><use href="#i-chevron-right"/></svg>Ver detalle del análisis</summary>
+            <div class="contenido"><pre class="solo-lectura" id="r-detalle" style="white-space:pre-wrap;margin:0"></pre></div>
+          </details>
+        </section>
+      </div>
+    </div>
+
+    <!-- Acomodar -->
+    <div id="p-acomodo" hidden style="display:flex;flex-direction:column;min-height:0;flex:1">
+      <div class="panel-cab"><h2>Acomodo</h2>
+        <button class="btn suave chico" id="b-volver" type="button"><svg class="i"><use href="#i-arrow-left"/></svg>Volver a las piezas</button></div>
+      <div class="panel-cuerpo">
+        <section>
+          <span class="t-sec t-chico">Largo del pliego</span>
+          <div class="dato-grande num" id="a-largo">—</div>
+          <div class="estado-fase"><span class="punto" id="a-punto"></span><span id="a-fase">Preparando…</span></div>
+          <div class="progreso" id="a-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        </section>
+        <section class="datos">
+          <div><span>Aprovechamiento</span><span class="v num" id="a-aprov">—</span></div>
+          <div><span>Tiempo</span><span class="v num" id="a-tiempo">—</span></div>
+          <div><span>Ancho</span><span class="v num" id="a-ancho">—</span></div>
+          <div><span>Piezas</span><span class="v num" id="a-piezas">—</span></div>
+        </section>
+        <section id="a-avisos"></section>
+        <section>
+          <div class="fila">
+            <button class="btn" id="b-cancelar" type="button" title="Cancelar (Esc)"><svg class="i"><use href="#i-x"/></svg>Cancelar</button>
+            <button class="btn" id="b-mas" type="button" title="Seguir buscando un acomodo más corto"><svg class="i"><use href="#i-rotate-cw"/></svg>Buscar más</button>
+          </div>
+          <span class="t-sec t-chico">Cancelar corta la búsqueda y deja el mejor acomodo hasta ahora: sirve para exportar.</span>
+        </section>
+      </div>
+    </div>
+  </aside>
+
+  <aside id="config" hidden aria-label="Configuración">
+    <div class="panel-cab"><h2>Configuración</h2>
+      <button class="btn suave chico" id="c-cerrar" type="button" title="Cerrar (Esc)"><svg class="i"><use href="#i-x"/></svg>Cerrar</button></div>
+    <div class="panel-cuerpo">
+      <section>
+        <label class="campo">Separación entre piezas
+          <div class="entrada-unidad"><input type="text" inputmode="decimal" id="c-sep" autocomplete="off"><span>cm</span></div>
+          <span class="error-campo" id="ce-sep" hidden></span>
+        </label>
+        <label class="campo">Giro de las piezas
+          <select id="c-giro">
+            <option value="90">Cuartos de vuelta (90°)</option>
+            <option value="45">Giro fino (45°)</option>
+            <option value="15">Giro fino (15°)</option>
+            <option value="0">No girar</option>
+          </select>
+        </label>
+        <div class="fila">
+          <label class="campo">Búsqueda
+            <div class="entrada-unidad"><input type="text" inputmode="numeric" id="c-tiempo" autocomplete="off"><span>s</span></div>
+            <span class="error-campo" id="ce-tiempo" hidden></span>
+          </label>
+          <label class="campo">“Buscar más”
+            <div class="entrada-unidad"><input type="text" inputmode="numeric" id="c-mas" autocomplete="off"><span>s</span></div>
+            <span class="error-campo" id="ce-mas" hidden></span>
+          </label>
+        </div>
+      </section>
+      <section>
+        <span style="font-weight:500">Carpeta de salida</span>
+        <span class="solo-lectura" id="c-carpeta">Junto al PDF original</span>
+        <div class="fila">
+          <button class="btn chico" id="c-elegir-carpeta" type="button"><svg class="i"><use href="#i-folder-open"/></svg>Elegir carpeta</button>
+          <button class="btn chico" id="c-carpeta-auto" type="button">Usar la del PDF</button>
+        </div>
+      </section>
+      <section>
+        <span style="font-weight:500">Tema</span>
+        <div class="segmentos" role="group" aria-label="Tema">
+          <button type="button" id="t-oscuro" aria-pressed="true"><svg class="i"><use href="#i-moon"/></svg>Oscuro</button>
+          <button type="button" id="t-claro" aria-pressed="false"><svg class="i"><use href="#i-sun"/></svg>Claro</button>
+        </div>
+      </section>
+      <section>
+        <details class="plegable" id="c-avanzado"><summary><svg class="i"><use href="#i-chevron-right"/></svg>Avanzado</summary>
+          <div class="contenido">
+            <label class="casilla"><input type="checkbox" id="c-lmax-on"> Avisar si el pliego supera un largo</label>
+            <label class="campo">Largo máximo
+              <div class="entrada-unidad"><input type="text" inputmode="decimal" id="c-lmax" autocomplete="off"><span>cm</span></div>
+              <span class="ayuda">Solo avisa: no corta ni parte el pliego.</span>
+              <span class="error-campo" id="ce-lmax" hidden></span>
+            </label>
+            <label class="casilla"><input type="checkbox" id="c-uu-on"> Reducir el tamaño de página (UserUnit)</label>
+            <label class="campo">Escala UserUnit
+              <input type="text" inputmode="decimal" id="c-uu" autocomplete="off">
+              <span class="ayuda">Para pliegos que superan el límite de página de algunos programas. Apagado = tamaño real.</span>
+              <span class="error-campo" id="ce-uu" hidden></span>
+            </label>
+          </div>
+        </details>
+      </section>
+      <section>
+        <h3>Programa</h3>
+        <div class="fila">
+          <button class="btn" type="button" disabled title="Próximamente"><svg class="i"><use href="#i-download"/></svg>Actualizar</button>
+          <button class="btn" type="button" disabled title="Próximamente"><svg class="i"><use href="#i-shield-check"/></svg>Revisar instalación</button>
+        </div>
+        <span class="t-sec t-chico">Próximamente.</span>
+        <span class="t-sec t-chico num" id="c-version"></span>
+      </section>
+      <div class="guardado" id="c-guardado" role="status"></div>
+    </div>
+  </aside>
+</div>
+
+<footer id="pie">
+  <div class="estado num" id="pie-estado"></div>
+  <div class="acciones" id="pie-acc"></div>
+</footer>
+
+<dialog id="dlg-pisar" aria-labelledby="dlg-t">
+  <h2 id="dlg-t">Ya hay un archivo con ese nombre</h2>
+  <p id="dlg-txt"></p>
+  <div class="acciones">
+    <button class="btn" id="dlg-otro" type="button">Elegir otro nombre</button>
+    <button class="btn primario" id="dlg-pisar-ok" type="button">Reemplazar</button>
+  </div>
+</dialog>
+
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
