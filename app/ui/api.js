@@ -2,6 +2,7 @@
 // Si no existe window.__TAURI__ (por ejemplo al abrir index.html en un navegador),
 // usa una SIMULACIÓN con datos inventados para poder probar la interfaz sola.
 // Parámetros de la simulación (en la URL): ?error=sin_piezas | ?lento | ?rapido
+// Actualizar e instalación: ?nueva | ?sinred | ?errorinstalar | ?falla
 (function () {
   "use strict";
   const T = window.__TAURI__;
@@ -25,6 +26,8 @@
   const CONFIG0 = { separacion_cm: 0.5, giro_grados: 90, tiempo_s: 60, buscar_mas_s: 120, largo_max_cm: null,
     userunit: null, tema: "oscuro", ultimo_ancho_cm: null, carpeta_salida: null };
   let config = { ...CONFIG0, ...JSON.parse(localStorage.getItem("dqz-sim-config") || "{}") };
+
+  if (qs.has("falla")) config.carpeta_salida = "D:\\No existe";
 
   let resumen = null, resultado = null, tarea = null, cancelarFlag = false, ultimosParametros = null;
   const exportados = new Set();
@@ -225,6 +228,36 @@
       return { ...config };
     },
     async elegir_carpeta() { await espera(150); return "C:\\Muestras\\Salida"; },
+    async buscar_actualizacion() {
+      await espera(300);
+      if (qs.has("sinred")) throw err("actualizar", "No pude buscar actualizaciones. Revisá la conexión a internet.", "simulación: sin conexión");
+      return qs.has("nueva") || qs.has("errorinstalar") ? { version: "0.2.0" } : null;
+    },
+    async instalar_actualizacion() {
+      for (let i = 1; i <= 5; i++) { await espera(150); emitir("actualizacion:avance", { fraccion: i / 5 }); }
+      if (qs.has("errorinstalar")) throw err("actualizar", "No se pudo actualizar. DQZ sigue como estaba.", "simulación: firma inválida");
+    },
+    async abrir_descargas() {},
+    async revisar_instalacion() {
+      await espera(600);
+      const falla = qs.has("falla") && config.carpeta_salida !== null;
+      const bien = (nombre, texto) => ({ nombre, ok: true, texto, detalle: null, arreglar: null });
+      return [
+        bien("Versión", "DQZ 0.1.0 (simulación)"),
+        bien("WebView2", "Instalado (simulado)"),
+        bien("Configuración", "Se puede guardar"),
+        falla
+          ? { nombre: "Carpeta de salida", ok: false, texto: `No puedo guardar en ${config.carpeta_salida}.`, detalle: "simulación: la carpeta no existe",
+              arreglar: { accion: "carpeta_por_defecto", texto: "Usar la carpeta del PDF" } }
+          : bien("Carpeta de salida", "Cada PDF se guarda junto al original"),
+        bien("Motor", "Leyó, acomodó y exportó un PDF de prueba"),
+      ];
+    },
+    async arreglar_instalacion({ accion }) {
+      config = accion === "carpeta_por_defecto" ? { ...config, carpeta_salida: null } : { ...CONFIG0 };
+      localStorage.setItem("dqz-sim-config", JSON.stringify(config));
+      return { ...config };
+    },
     async estado() { return { version: "0.1.0 (simulación)", motor: "simulado", tarea, analisis: resumen, resultado }; },
   };
 

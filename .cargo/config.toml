@@ -1,0 +1,4 @@
+# El runtime de C++ va dentro del ejecutable: en la PC de la usuaria no hace
+# falta instalar el "Visual C++ Redistributable".
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

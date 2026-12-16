@@ -1,6 +1,7 @@
 //! Motor de DQZ: lectura de moldería en PDF, detección de piezas y acomodo (sin interfaz).
 
 pub mod acomodo;
+pub mod chequeo;
 pub mod config;
 pub mod contenido;
 pub mod dibujo;

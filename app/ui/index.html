@@ -55,6 +55,7 @@
     <button class="paso" id="paso-revisar" type="button"><span class="n" aria-hidden="true">2</span><span class="t">Revisar piezas</span></button>
     <button class="paso" id="paso-acomodar" type="button"><span class="n" aria-hidden="true">3</span><span class="t">Acomodar</span></button>
   </nav>
+  <button class="btn chico" id="b-nueva" type="button" title="Ver la actualización" hidden><svg class="i"><use href="#i-download"/></svg><span>Hay una versión nueva</span></button>
   <button class="btn suave" id="b-lateral" type="button" aria-pressed="true" title="Mostrar u ocultar el panel"><svg class="i"><use href="#i-panel-right"/></svg><span>Panel</span></button>
   <button class="btn suave" id="b-config" type="button" aria-pressed="false" title="Configuración (Ctrl+,)"><svg class="i"><use href="#i-sliders"/></svg><span>Configuración</span></button>
 </header>
@@ -223,10 +224,20 @@
       <section>
         <h3>Programa</h3>
         <div class="fila">
-          <button class="btn" type="button" disabled title="Próximamente"><svg class="i"><use href="#i-download"/></svg>Actualizar</button>
-          <button class="btn" type="button" disabled title="Próximamente"><svg class="i"><use href="#i-shield-check"/></svg>Revisar instalación</button>
+          <button class="btn" id="c-actualizar" type="button"><svg class="i"><use href="#i-download"/></svg>Actualizar</button>
+          <button class="btn" id="c-revisar" type="button"><svg class="i"><use href="#i-shield-check"/></svg>Revisar instalación</button>
         </div>
-        <span class="t-sec t-chico">Próximamente.</span>
+        <div class="bloque" id="c-act" role="status" hidden>
+          <span id="c-act-texto"></span>
+          <div class="progreso" id="c-act-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+          <div class="acciones">
+            <button class="btn primario chico" id="c-instalar" type="button" hidden>Instalar y reiniciar</button>
+            <button class="btn chico" id="c-descargar" type="button" hidden>Descargar a mano</button>
+            <button class="btn suave chico" id="c-act-ver" type="button" aria-expanded="false" hidden>Ver detalle</button>
+          </div>
+          <pre id="c-act-detalle" hidden></pre>
+        </div>
+        <div class="bloque" id="c-chequeo" role="status" hidden></div>
         <span class="t-sec t-chico num" id="c-version"></span>
       </section>
       <div class="guardado" id="c-guardado" role="status"></div>

@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod arrastre;
+mod programa;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -449,6 +450,8 @@ fn dunce(p: PathBuf) -> PathBuf {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(programa::Pendiente::default())
         .setup(|app| {
             let dir = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("DQZ"));
             let ruta_config = dir.join("configuracion.json");
@@ -493,6 +496,11 @@ fn main() {
             leer_configuracion,
             guardar_configuracion,
             estado,
+            programa::buscar_actualizacion,
+            programa::instalar_actualizacion,
+            programa::abrir_descargas,
+            programa::revisar_instalacion,
+            programa::arreglar_instalacion,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir la ventana de DQZ");

@@ -2,7 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DQZ",
   "mainBinaryName": "DQZ",
-  "version": "0.1.0",
   "identifier": "app.dqz.escritorio",
   "build": {
     "frontendDist": "ui"
@@ -27,7 +26,24 @@
     }
   },
   "bundle": {
-    "active": false,
-    "icon": ["../lanzador/dqz.ico"]
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["../lanzador/dqz.ico"],
+    "shortDescription": "Acomodar piezas de moldería para sublimar",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Spanish"],
+        "installerIcon": "../lanzador/dqz.ico"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwRUUyMTkwMEM2Q0YxQjkKUldTNThXd01rQ0h1WUtueGFrcTNUaGZiWUttYjh1SmVYSFBxZlJuZFJiNGI5dW1jWDFnNUhTWjMK",
+      "endpoints": ["https://github.com/crgiodqz/DQZ/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

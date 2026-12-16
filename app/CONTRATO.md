@@ -128,6 +128,13 @@ Configuracion = { "separacion_cm": 0.5, "giro_grados": 90, "tiempo_s": 60, "busc
 ### Estado
 - `estado()` → `{ "version": "0.1.0", "motor": "sparrow 0.3.0 …", "tarea": "acomodando" | null, "analisis": Resumen | null, "resultado": Resultado | null }`. Para reconstruir la pantalla si se recarga la página (F5) sin perder el trabajo.
 
+### Programa
+- `buscar_actualizacion()` → `{ "version": "0.2.0" } | null` (`null` = ya está la última). Sin internet falla con codigo `actualizar`; la búsqueda del arranque lo ignora.
+- `instalar_actualizacion()`: descarga (emite `actualizacion:avance` `{ "fraccion": 0.4 | null }`), verifica la firma, instala y reinicia. Falla con `ocupado` si hay otra tarea.
+- `abrir_descargas()`: abre la página de la última release.
+- `revisar_instalacion()` → `[{ "nombre", "ok", "texto", "detalle": string | null, "arreglar": { "accion", "texto" } | null }]` (~1 s). `accion`: `carpeta_por_defecto`, `restablecer_configuracion` o `descargar` (esta llama a `abrir_descargas`).
+- `arreglar_instalacion({ accion })` → `Configuracion`.
+
 ## Eventos
 | evento | payload |
 |---|---|

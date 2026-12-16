@@ -601,6 +601,133 @@
   $("c-cerrar").onclick = () => abrirConfig(false);
   $("b-lateral").onclick = () => { ui.lateral = !ui.lateral; guardarUi(); vista(); };
 
+  // -------------------------------------------------------------- actualizar
+  const act = { version: null, ocupada: false };
+  function pintarAct(texto, { instalar = false, descargar = false, detalle = "", fraccion } = {}) {
+    $("c-act").hidden = false;
+    $("c-act-texto").textContent = texto;
+    $("c-instalar").hidden = !instalar;
+    $("c-descargar").hidden = !descargar;
+    $("c-act-ver").hidden = !detalle;
+    $("c-act-ver").textContent = "Ver detalle";
+    $("c-act-ver").setAttribute("aria-expanded", "false");
+    $("c-act-detalle").hidden = true;
+    $("c-act-detalle").textContent = detalle;
+    const barra = $("c-act-barra");
+    barra.hidden = fraccion === undefined;
+    barra.classList.toggle("indef", fraccion === null);
+    barra.firstElementChild.style.width = fraccion == null ? "" : `${Math.round(fraccion * 100)}%`;
+    if (fraccion != null) barra.setAttribute("aria-valuenow", String(Math.round(fraccion * 100)));
+    else barra.removeAttribute("aria-valuenow");
+  }
+  function ocupadoBoton(b, si, icono) {
+    b.disabled = si;
+    b.setAttribute("aria-busy", String(si));
+    const svg = b.querySelector("svg");
+    if (svg) {
+      svg.classList.toggle("cargando", si);
+      svg.firstElementChild.setAttribute("href", "#i-" + (si ? "loader" : icono));
+    }
+  }
+  // `callado`: la búsqueda del arranque no muestra nada si falla o no hay novedad.
+  async function buscarActualizacion(callado = false) {
+    if (act.ocupada) return;
+    act.ocupada = true;
+    if (!callado) { ocupadoBoton($("c-actualizar"), true, "download"); pintarAct("Buscando actualizaciones…"); }
+    try {
+      const nueva = await llamar("buscar_actualizacion");
+      act.version = nueva ? nueva.version : null;
+      $("b-nueva").hidden = !nueva;
+      if (nueva) pintarAct(`Hay una versión nueva (${nueva.version}).`, { instalar: true });
+      else if (!callado) pintarAct("Ya tenés la última versión.");
+    } catch (e) {
+      if (!callado) pintarAct(e.mensaje, { descargar: true, detalle: e.detalle || e.codigo });
+    } finally {
+      act.ocupada = false;
+      ocupadoBoton($("c-actualizar"), false, "download");
+    }
+  }
+  async function instalarActualizacion() {
+    if (act.ocupada) return;
+    act.ocupada = true;
+    $("c-instalar").disabled = $("c-actualizar").disabled = true;
+    pintarAct(`Descargando la versión ${act.version}…`, { fraccion: null });
+    try {
+      await llamar("instalar_actualizacion");
+      pintarAct("Instalando. DQZ se va a cerrar y volver a abrir…", { fraccion: 1 });
+    } catch (e) {
+      const enCurso = e.codigo === "ocupado";
+      pintarAct(e.mensaje, { instalar: true, descargar: !enCurso, detalle: e.detalle || e.codigo });
+    } finally {
+      act.ocupada = false;
+      $("c-instalar").disabled = $("c-actualizar").disabled = false;
+    }
+  }
+  api.on("actualizacion:avance", (p) => {
+    if (!act.ocupada) return;
+    const pct = p.fraccion == null ? "" : ` ${Math.round(p.fraccion * 100)} %`;
+    pintarAct(`Descargando la versión ${act.version}…${pct}`, { fraccion: p.fraccion });
+  });
+  async function abrirDescargas() {
+    try { await llamar("abrir_descargas"); } catch (e) { mostrarError(e); }
+  }
+
+  // ------------------------------------------------------ revisar instalación
+  function pintarChequeo(puntos) {
+    const cont = $("c-chequeo");
+    const mal = puntos.filter((p) => !p.ok).length;
+    cont.hidden = false;
+    cont.innerHTML = `<span>${mal === 0 ? "Está todo bien." : mal === 1 ? "Encontré 1 problema." : `Encontré ${mal} problemas.`}</span>
+      <ul class="chequeo">${puntos.map((p) => `<li class="${p.ok ? "bien" : "mal"}">${ic(p.ok ? "check" : "x")}
+        <div class="cuerpo"><b>${esc(p.nombre)}<span class="solo-voz">: ${p.ok ? "bien" : "con problema"}</span></b><span class="t-sec t-chico">${esc(p.texto)}</span>
+        ${p.arreglar ? `<button class="btn chico" type="button" data-arreglar="${esc(p.arreglar.accion)}">Arreglar: ${esc(p.arreglar.texto.charAt(0).toLowerCase() + p.arreglar.texto.slice(1))}</button>` : ""}
+        ${p.detalle ? `<details><summary>Ver detalle</summary><pre>${esc(p.detalle)}</pre></details>` : ""}</div></li>`).join("")}</ul>`;
+  }
+  async function revisarInstalacion(primeraVez = false) {
+    const b = $("c-revisar");
+    if (b.disabled) return;
+    ocupadoBoton(b, true, "shield-check");
+    if (!primeraVez) { $("c-chequeo").hidden = false; $("c-chequeo").textContent = "Revisando la instalación…"; }
+    try {
+      const puntos = await llamar("revisar_instalacion");
+      const bien = puntos.every((p) => p.ok);
+      // Solo se deja de revisar sola cuando una vez salió todo bien.
+      if (bien) { try { localStorage.setItem("dqz-revisada", "1"); } catch (_) { /* nada */ } }
+      if (!primeraVez || !bien) pintarChequeo(puntos);
+      if (primeraVez && !bien) {
+        if (!S.configAbierta) abrirConfig(true);
+        $("c-chequeo").scrollIntoView({ block: "nearest" });
+      }
+    } catch (e) {
+      if (!primeraVez) { $("c-chequeo").hidden = true; mostrarError(e); }
+    } finally {
+      ocupadoBoton(b, false, "shield-check");
+    }
+  }
+  $("c-chequeo").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-arreglar]");
+    if (!b) return;
+    b.disabled = true;
+    const accion = b.dataset.arreglar;
+    if (accion === "descargar") { await abrirDescargas(); b.disabled = false; return; }
+    try {
+      S.config = await llamar("arreglar_instalacion", { accion });
+      pintarConfig();
+      await revisarInstalacion();
+    } catch (e) { b.disabled = false; mostrarError(e); }
+  });
+  $("c-actualizar").onclick = () => buscarActualizacion();
+  $("c-revisar").onclick = () => revisarInstalacion();
+  $("c-instalar").onclick = instalarActualizacion;
+  $("c-descargar").onclick = abrirDescargas;
+  $("c-act-ver").onclick = () => {
+    const pre = $("c-act-detalle");
+    pre.hidden = !pre.hidden;
+    $("c-act-ver").setAttribute("aria-expanded", String(!pre.hidden));
+    $("c-act-ver").textContent = pre.hidden ? "Ver detalle" : "Ocultar detalle";
+  };
+  $("b-nueva").onclick = () => { abrirConfig(true); $("c-act").scrollIntoView({ block: "nearest" }); };
+
   // ------------------------------------------------------------------ lienzo
   const cv = $("lienzo"), ctx = cv.getContext("2d");
   const cam = { pagina: { k: 0, ox: 0, oy: 0, manual: Math.abs(ui.relPagina - 1) > 0.01, fit: 1 }, pliego: { k: 0, ox: 0, oy: 0, manual: false, fit: 1 } };
@@ -873,5 +1000,10 @@
       if (inicial) { await cfgP; abrir(inicial); }
     } catch (e) { mostrarError(e); }
     await cfgP;
+    // Detrás, sin molestar: revisión del primer arranque y búsqueda de versión nueva.
+    let revisada = false;
+    try { revisada = localStorage.getItem("dqz-revisada") === "1"; } catch (_) { /* se revisa */ }
+    if (!revisada) revisarInstalacion(true);
+    buscarActualizacion(true);
   })();
 })();
