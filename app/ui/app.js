@@ -22,7 +22,7 @@
     resultado: null, ubic: null, largoVivo: null, aprovVivo: null, lref: 0,
     avance: null, ultAv: null, totalS: 60, exportado: null, exportando: null,
     tokenAnalisis: 0, cargaInicio: 0, hover: null, version: "",
-    configAbierta: false,
+    configAbierta: false, vacioPaso: null,
   };
   let ui = { lateral: true, relPagina: 1, relPliego: 1 };
   try { ui = { ...ui, ...JSON.parse(localStorage.getItem("dqz-ui") || "{}") }; } catch (_) { /* sin guardado previo */ }
@@ -112,20 +112,25 @@
 
   // ------------------------------------------------------------------ vista
   function pasoActual() {
+    if (S.vacioPaso) return S.vacioPaso;
     return S.fase === "vacio" || S.fase === "cargando" ? "abrir" : S.fase === "revisar" ? "revisar" : "acomodar";
   }
   function vista() {
     const f = S.fase;
-    $("vacio").hidden = f !== "vacio";
+    if (S.vacioPaso && (f === "cargando" || f === "acomodando" || (S.vacioPaso === "revisar" ? S.resumen : S.resultado))) S.vacioPaso = null;
+    const sd = !!S.vacioPaso;
+    $("sin-datos").hidden = !sd;
+    if (sd) pintarSinDatos();
+    $("vacio").hidden = f !== "vacio" || sd;
     $("cargando").hidden = f !== "cargando";
-    $("lienzo-wrap").hidden = !(f === "revisar" || f === "acomodando" || f === "resultado");
+    $("lienzo-wrap").hidden = sd || !(f === "revisar" || f === "acomodando" || f === "resultado");
     const hayPanel = !$("lienzo-wrap").hidden;
-    $("p-revisar").hidden = f !== "revisar";
-    $("p-acomodo").hidden = !(f === "acomodando" || f === "resultado");
+    $("p-revisar").hidden = sd || f !== "revisar";
+    $("p-acomodo").hidden = sd || !(f === "acomodando" || f === "resultado");
     $("lateral").hidden = !(hayPanel && ui.lateral && !S.configAbierta);
     $("config").hidden = !S.configAbierta;
     $("b-lateral").hidden = !hayPanel;
-    $("b-lateral").setAttribute("aria-pressed", String(ui.lateral));
+    $("b-lateral").setAttribute("aria-pressed", String(!$("lateral").hidden));
     $("b-config").setAttribute("aria-pressed", String(S.configAbierta));
     const actual = pasoActual();
     const pasos = { abrir: $("paso-abrir"), revisar: $("paso-revisar"), acomodar: $("paso-acomodar") };
@@ -133,13 +138,13 @@
       if (k === actual) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
     }
     const ocupada = f === "acomodando" || f === "cargando";
-    pasos.revisar.disabled = !S.resumen || ocupada;
-    pasos.acomodar.disabled = !S.resultado || ocupada;
+    pasos.revisar.disabled = ocupada;
+    pasos.acomodar.disabled = ocupada;
     pasos.abrir.disabled = f === "cargando";
     pasos.revisar.classList.toggle("hecho", !!S.resumen && actual !== "revisar" && actual !== "abrir");
     pasos.abrir.classList.toggle("hecho", !!S.resumen && actual !== "abrir");
-    pasos.revisar.title = pasos.revisar.disabled ? "Primero abrí un PDF" : "Volver a revisar las piezas";
-    pasos.acomodar.title = pasos.acomodar.disabled ? "Primero acomodá las piezas" : "Ver el acomodo";
+    pasos.revisar.title = S.resumen ? "Volver a revisar las piezas" : "Revisar piezas (falta abrir un PDF)";
+    pasos.acomodar.title = S.resultado ? "Ver el acomodo" : "Acomodar (todavía no hay acomodo)";
     pasos.abrir.title = "Elegir otro PDF (Ctrl+O)";
     $("pista").textContent = f === "revisar" ? "Rueda: acercar · Arrastrá para mover · Clic en una pieza: tildar" : "Rueda: acercar · Arrastrá para mover";
     pie();
@@ -470,8 +475,23 @@
 
   function irA(paso) {
     if (S.fase === "acomodando" || S.fase === "cargando") return;
-    if (paso === "revisar" && S.resumen) { S.fase = "revisar"; vista(); }
-    if (paso === "acomodar" && S.resultado) { S.fase = "resultado"; vista(); renderAcomodo(); }
+    S.vacioPaso = null;
+    if (paso === "revisar") {
+      if (S.resumen) S.fase = "revisar"; else S.vacioPaso = "revisar";
+      vista();
+    } else if (paso === "acomodar") {
+      if (S.resultado) { S.fase = "resultado"; vista(); renderAcomodo(); }
+      else { S.vacioPaso = "acomodar"; vista(); }
+    }
+  }
+  function pintarSinDatos() {
+    const rev = S.vacioPaso === "revisar";
+    $("sd-t").textContent = rev ? "Todavía no hay piezas para revisar" : (S.resumen ? "Todavía no acomodaste las piezas" : "Todavía no hay nada para acomodar");
+    $("sd-p").textContent = rev ? "Primero elegí el PDF que exportaste de CorelDRAW." : (S.resumen ? "Revisá las piezas y tocá Acomodar." : "Primero elegí un PDF y revisá las piezas.");
+    const b = $("sd-boton");
+    const aRevisar = !rev && S.resumen;
+    b.textContent = aRevisar ? "Ir a revisar piezas" : "Elegir PDF";
+    b.onclick = aRevisar ? () => irA("revisar") : elegirPdf;
   }
   $("paso-abrir").onclick = elegirPdf;
   $("paso-revisar").onclick = () => irA("revisar");
@@ -598,8 +618,12 @@
     if (si) $("c-cerrar").focus(); else $("b-config").focus();
   }
   $("b-config").onclick = () => abrirConfig(!S.configAbierta);
+  // Panel y Configuración son excluyentes: tocar uno cierra el otro en un solo clic.
   $("c-cerrar").onclick = () => abrirConfig(false);
-  $("b-lateral").onclick = () => { ui.lateral = !ui.lateral; guardarUi(); vista(); };
+  $("b-lateral").onclick = () => {
+    if (S.configAbierta) { S.configAbierta = false; ui.lateral = true; } else ui.lateral = !ui.lateral;
+    guardarUi(); vista();
+  };
 
   // -------------------------------------------------------------- actualizar
   const act = { version: null, ocupada: false };
