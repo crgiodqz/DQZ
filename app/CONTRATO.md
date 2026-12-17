@@ -118,11 +118,11 @@ Informe = { "ruta": "C:\\...\\moldes - acomodado.pdf", "bytes": 41700000, "segun
 - `leer_configuracion()` → `{ "configuracion": Configuracion, "ruta": "...\\configuracion.json", "aviso": string | null }` (`aviso` si el archivo estaba roto y se usaron los valores de fábrica).
 - `guardar_configuracion({ configuracion })` → `Configuracion` tal como quedó guardada (los valores fuera de rango vuelven al de fábrica).
 ```json
-Configuracion = { "separacion_cm": 0.5, "giro_grados": 90, "tiempo_s": 60, "buscar_mas_s": 120,
-                  "largo_max_cm": null, "userunit": null, "tema": "oscuro" | "claro",
+Configuracion = { "separacion_cm": 0.5, "giro_grados": 0, "tiempo_s": 60, "buscar_mas_s": 120,
+                  "largo_max_cm": null, "userunit": null, "tema": "claro" | "oscuro", "version_config": 1,
                   "ultimo_ancho_cm": null, "carpeta_salida": null }
 ```
-  `giro_grados`: 90 por defecto; "giro fino" = 45 o 15; 0 = sin girar. `userunit`: `null` (por defecto, tamaño real) o por ejemplo 10. Rangos: separación 0-10 cm, tiempos 5-3600 s.
+  `giro_grados`: 0 (sin girar) por defecto; 90, o "giro fino" = 45 o 15. `version_config`: las configuraciones de la 0.1.0 (sin este campo) se migran una vez a giro 0 y tema claro. `userunit`: `null` (por defecto, tamaño real) o por ejemplo 10. Rangos: separación 0-10 cm, tiempos 5-3600 s.
 - `elegir_carpeta()` → `string | null` (para `carpeta_salida`).
 
 ### Estado

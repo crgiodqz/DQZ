@@ -11,9 +11,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tema {
-    /// Carbón `#1C1C1E` y crema `#F2EAD8`.
-    #[default]
+    /// Carbón neutro `#1B1B1B`, con el crema solo como acento.
     Oscuro,
+    /// Gris ceniza claro `#E9E9E9` (el de por defecto).
+    #[default]
     Claro,
 }
 
@@ -22,7 +23,7 @@ pub enum Tema {
 pub struct Configuracion {
     /// Separación mínima entre piezas, en cm.
     pub separacion_cm: f64,
-    /// Paso de giro en grados: 90 (por defecto), o más fino (45, 15...). 0 = sin girar.
+    /// Paso de giro en grados: 0 = sin girar (por defecto), 90, o más fino (45, 15...).
     pub giro_grados: f64,
     /// Segundos de la primera búsqueda.
     pub tiempo_s: f64,
@@ -37,20 +38,32 @@ pub struct Configuracion {
     pub ultimo_ancho_cm: Option<f64>,
     /// Carpeta donde se guarda el PDF acomodado; `null` = la misma del PDF original.
     pub carpeta_salida: Option<String>,
+    /// Versión del formato; los archivos de la 0.1.0 no la traen (0) y se
+    /// migran una sola vez: sin girar y tema claro.
+    #[serde(default = "version_vieja")]
+    pub version_config: u32,
+}
+
+/// Versión actual del formato de la configuración.
+pub const VERSION_CONFIG: u32 = 1;
+
+fn version_vieja() -> u32 {
+    0
 }
 
 impl Default for Configuracion {
     fn default() -> Self {
         Configuracion {
             separacion_cm: 0.5,
-            giro_grados: 90.0,
+            giro_grados: 0.0,
             tiempo_s: 60.0,
             buscar_mas_s: 120.0,
             largo_max_cm: None,
             userunit: None,
-            tema: Tema::Oscuro,
+            tema: Tema::Claro,
             ultimo_ancho_cm: None,
             carpeta_salida: None,
+            version_config: VERSION_CONFIG,
         }
     }
 }
@@ -79,6 +92,12 @@ impl Configuracion {
         self.userunit = self.userunit.filter(|v| en_rango(*v, 1.0, 75_000.0) && *v != 1.0);
         self.ultimo_ancho_cm = self.ultimo_ancho_cm.filter(|v| en_rango(*v, 1.0, 10_000.0));
         self.carpeta_salida = self.carpeta_salida.filter(|c| !c.trim().is_empty());
+        if self.version_config < VERSION_CONFIG {
+            // Migración de una sola vez desde la 0.1.0 (giro 90 y tema oscuro).
+            self.giro_grados = d.giro_grados;
+            self.tema = d.tema;
+        }
+        self.version_config = VERSION_CONFIG;
         self
     }
 
@@ -120,21 +139,35 @@ mod tests {
     fn valores_por_defecto() {
         let c = Configuracion::default();
         assert_eq!(c.separacion_cm, 0.5);
-        assert_eq!(c.giro_grados, 90.0);
+        assert_eq!(c.giro_grados, 0.0);
         assert_eq!(c.largo_max_cm, None);
         assert_eq!(c.userunit, None);
-        assert_eq!(c.tema, Tema::Oscuro);
+        assert_eq!(c.tema, Tema::Claro);
     }
 
     #[test]
     fn json_parcial_y_valores_malos() {
         let c: Configuracion =
-            serde_json::from_str(r#"{"separacion_cm": -3, "tema": "claro", "userunit": 10, "otro": 1}"#).unwrap();
+            serde_json::from_str(r#"{"separacion_cm": -3, "tema": "claro", "userunit": 10, "otro": 1, "version_config": 1}"#).unwrap();
         let c = c.normalizada();
         assert_eq!(c.separacion_cm, 0.5);
         assert_eq!(c.tema, Tema::Claro);
         assert_eq!(c.userunit, Some(10.0));
         assert_eq!(c.tiempo_s, 60.0);
+    }
+
+    #[test]
+    fn migra_una_sola_vez_desde_la_010() {
+        let viejo = r#"{"giro_grados": 90, "tema": "oscuro", "separacion_cm": 1.5}"#;
+        let c = serde_json::from_str::<Configuracion>(viejo).unwrap().normalizada();
+        assert_eq!((c.giro_grados, c.tema, c.separacion_cm), (0.0, Tema::Claro, 1.5));
+        assert_eq!(c.version_config, VERSION_CONFIG);
+        // Ya migrada: lo que se elija después se respeta.
+        let elegido = Configuracion { giro_grados: 90.0, tema: Tema::Oscuro, ..c };
+        let otra = serde_json::from_str::<Configuracion>(&serde_json::to_string(&elegido).unwrap())
+            .unwrap()
+            .normalizada();
+        assert_eq!((otra.giro_grados, otra.tema), (90.0, Tema::Oscuro));
     }
 
     #[test]

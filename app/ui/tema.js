@@ -1,5 +1,5 @@
 // Aplica el último tema usado antes del primer pintado (evita el destello).
 try {
-  const t = localStorage.getItem("dqz-tema");
+  const t = localStorage.getItem("dqz-tema2");
   if (t === "claro" || t === "oscuro") document.documentElement.dataset.tema = t;
-} catch (_) { /* sin almacenamiento: queda el oscuro */ }
+} catch (_) { /* sin almacenamiento: queda el claro */ }

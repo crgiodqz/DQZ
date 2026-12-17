@@ -1,42 +1,44 @@
-/* DQZ: estilos. Paleta carbón/crema de la familia de apps, sin azul.
-   Tema oscuro por defecto; el claro se elige en Configuración. */
+/* DQZ: estilos. Bases grises neutras; crema solo como acento.
+   Tema claro por defecto; el oscuro se elige con el botón de la barra. */
 
 :root,
+:root[data-tema="claro"] {
+  /* Claro por defecto. Bases: grises neutros puros (sin crema ni azul).
+     El crema solo se usa como color secundario (acento, selección). */
+  color-scheme: light;
+  --fondo: #E9E9E9;
+  --panel: #F3F3F3;
+  --panel2: #DFDFDF;
+  --linea: #CFCFCF;
+  --borde: #B4B4B4;
+  --texto: #1B1B1B;
+  --texto2: #444444;
+  --acento: #1B1B1B;
+  --sobre-acento: #F2EAD8;
+  --rojo: #A8402C;
+  --rojo-fondo: rgba(168, 64, 44, 0.1);
+  --seleccion: rgba(27, 27, 27, 0.2);
+  --sombra: 0 8px 24px rgba(27, 27, 27, 0.18);
+}
 :root[data-tema="oscuro"] {
   color-scheme: dark;
-  --fondo: #1C1C1E;
-  --panel: #232325;
-  --panel2: #2B2B2E;
-  --linea: #323235;
-  --borde: #414144;
-  --texto: #F2EAD8;
-  --texto2: #CFC6B2;
+  --fondo: #1B1B1B;
+  --panel: #232323;
+  --panel2: #2B2B2B;
+  --linea: #333333;
+  --borde: #444444;
+  --texto: #EDEDED;
+  --texto2: #B8B8B8;
   --acento: #F2EAD8;
-  --sobre-acento: #1C1C1E;
+  --sobre-acento: #1B1B1B;
   --rojo: #D9806B;
   --rojo-fondo: rgba(217, 128, 107, 0.12);
   --seleccion: rgba(242, 234, 216, 0.28);
   --sombra: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
-:root[data-tema="claro"] {
-  color-scheme: light;
-  --fondo: #F2EAD8;
-  --panel: #F8F3E6;
-  --panel2: #EBE3CF;
-  --linea: #D6CCB2;
-  --borde: #BFB398;
-  --texto: #1C1C1E;
-  --texto2: #3B382F;
-  --acento: #1C1C1E;
-  --sobre-acento: #F2EAD8;
-  --rojo: #A8402C;
-  --rojo-fondo: rgba(168, 64, 44, 0.1);
-  --seleccion: rgba(28, 28, 30, 0.2);
-  --sombra: 0 8px 24px rgba(28, 28, 30, 0.18);
-}
 
 * { box-sizing: border-box; }
-:root { --control: color-mix(in srgb, var(--texto2) 55%, var(--fondo)); }
+:root { --control: color-mix(in srgb, var(--texto2) 70%, var(--fondo)); }
 html, body { height: 100%; margin: 0; }
 body {
   background: var(--fondo);

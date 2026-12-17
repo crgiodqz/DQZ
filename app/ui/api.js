@@ -23,8 +23,8 @@
   const err = (codigo, mensaje, detalle) => ({ codigo, mensaje, detalle: detalle ?? null });
   const FACTOR = qs.has("rapido") ? 12 : 3; // segundos simulados por segundo real
 
-  const CONFIG0 = { separacion_cm: 0.5, giro_grados: 90, tiempo_s: 60, buscar_mas_s: 120, largo_max_cm: null,
-    userunit: null, tema: "oscuro", ultimo_ancho_cm: null, carpeta_salida: null };
+  const CONFIG0 = { separacion_cm: 0.5, giro_grados: 0, tiempo_s: 60, buscar_mas_s: 120, largo_max_cm: null,
+    userunit: null, tema: "claro", ultimo_ancho_cm: null, carpeta_salida: null };
   let config = { ...CONFIG0, ...JSON.parse(localStorage.getItem("dqz-sim-config") || "{}") };
 
   if (qs.has("falla")) config.carpeta_salida = "D:\\No existe";

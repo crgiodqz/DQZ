@@ -218,7 +218,7 @@ impl OpcionesCli {
             sep_cm: 0.5,
             salida: PathBuf::new(),
             marco: false,
-            giro: 90.0,
+            giro: 0.0,
             tiempo: 60.0,
             semilla: 0,
             corridas: 1,

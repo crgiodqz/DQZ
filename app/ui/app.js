@@ -13,8 +13,8 @@
   }
 
   // ------------------------------------------------------------------ estado
-  const CONFIG_BASE = { separacion_cm: 0.5, giro_grados: 90, tiempo_s: 60, buscar_mas_s: 120, largo_max_cm: null,
-    userunit: null, tema: "oscuro", ultimo_ancho_cm: null, carpeta_salida: null };
+  const CONFIG_BASE = { separacion_cm: 0.5, giro_grados: 0, tiempo_s: 60, buscar_mas_s: 120, largo_max_cm: null,
+    userunit: null, tema: "claro", ultimo_ancho_cm: null, carpeta_salida: null };
   const S = {
     fase: "vacio",            // vacio | cargando | revisar | acomodando | resultado
     config: { ...CONFIG_BASE },
@@ -95,9 +95,9 @@
     }
   }
   function aplicarTema(t) {
-    const tema = t === "claro" ? "claro" : "oscuro";
+    const tema = t === "oscuro" ? "oscuro" : "claro";
     document.documentElement.dataset.tema = tema;
-    try { localStorage.setItem("dqz-tema", tema); } catch (_) { /* nada */ }
+    try { localStorage.setItem("dqz-tema2", tema); } catch (_) { /* nada */ }
     $("t-oscuro").setAttribute("aria-pressed", String(tema === "oscuro"));
     $("t-claro").setAttribute("aria-pressed", String(tema === "claro"));
     leerColores();
@@ -549,7 +549,7 @@
     const c = S.config;
     const num = (v) => fmt(v, v % 1 ? 1 : 0);
     $("c-sep").value = num(c.separacion_cm);
-    $("c-giro").value = String(c.giro_grados);
+    $("in-giro").value = String(c.giro_grados);
     $("c-tiempo").value = String(c.tiempo_s);
     $("c-mas").value = String(c.buscar_mas_s);
     $("c-carpeta").textContent = c.carpeta_salida || "Junto al PDF original";
@@ -577,7 +577,7 @@
   campoConfig("c-mas", "ce-mas", segOk, (v) => ({ buscar_mas_s: Math.round(v) }));
   campoConfig("c-lmax", "ce-lmax", (v) => (Number.isFinite(v) && v > 0 && v <= 100000 ? "" : "Poné un largo en cm mayor que 0."), (v) => ({ largo_max_cm: v }));
   campoConfig("c-uu", "ce-uu", (v) => (Number.isFinite(v) && v >= 1 && v <= 100 ? "" : "Poné un valor entre 1 y 100."), (v) => ({ userunit: v }));
-  $("c-giro").onchange = (e) => guardarConfig({ giro_grados: +e.target.value });
+  $("in-giro").onchange = (e) => guardarConfig({ giro_grados: +e.target.value });
   $("c-lmax-on").onchange = (e) => {
     if (!e.target.checked) guardarConfig({ largo_max_cm: null });
     else { $("c-lmax").disabled = false; $("c-lmax").value = "600"; guardarConfig({ largo_max_cm: 600 }); $("c-lmax").focus(); $("c-lmax").select(); }
