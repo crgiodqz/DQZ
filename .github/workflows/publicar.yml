@@ -1,0 +1,111 @@
+name: Publicar
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Crear la release (si no, solo arma y sube los archivos como artifact)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  construir:
+    runs-on: windows-latest
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Versión de Cargo.toml
+        id: ver
+        shell: pwsh
+        run: |
+          $t = Get-Content Cargo.toml -Raw
+          $m = [regex]::Match($t, '(?ms)^\[workspace\.package\]\s*?^version\s*=\s*"([^"]*)"')
+          if (-not $m.Success) { throw 'No encuentro la versión en Cargo.toml.' }
+          $v = $m.Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "La etiqueta $env:GITHUB_REF_NAME no coincide con la versión de Cargo.toml ($v)."
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Tests
+        run: cargo test --release
+
+      - name: Instalar tauri-cli
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2
+
+      - name: Construir el instalador
+        working-directory: app
+        run: cargo tauri build
+
+      - name: Firmar y armar latest.json
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = $env:VERSION
+          $armado = Join-Path $PWD "target\release\bundle\nsis\DQZ_${v}_x64-setup.exe"
+          if (-not (Test-Path $armado)) { throw "No encuentro $armado" }
+          New-Item -ItemType Directory -Force -Path salida | Out-Null
+          $inst = Join-Path $PWD 'salida\DQZ-instalar.exe'
+          Copy-Item $armado $inst
+          cargo tauri signer sign --password '' $inst
+          if ($LASTEXITCODE -ne 0) { throw 'No pude firmar.' }
+          $sig = [IO.File]::ReadAllText("$inst.sig").Trim()
+
+          # La firma debe ser de la clave publica que lleva la app.
+          $conf = Get-Content app\tauri.conf.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          $pub = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($conf.plugins.updater.pubkey))
+          $sigtxt = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig))
+          $idPub = ([Convert]::FromBase64String(($pub -split "`n")[1].Trim()))[2..9] -join ','
+          $idSig = ([Convert]::FromBase64String(($sigtxt -split "`n")[1].Trim()))[2..9] -join ','
+          if ($idPub -ne $idSig) { throw 'La firma no corresponde a la clave publica de tauri.conf.json.' }
+
+          $base = $conf.plugins.updater.endpoints[0] -replace '/latest/download/latest\.json$', ''
+          $notas = if ($env:GITHUB_REF_TYPE -eq 'tag') { git tag -l --format='%(contents)' $env:GITHUB_REF_NAME } else { '' }
+          if (-not $notas) { $notas = "DQZ $v" }
+          $datos = [ordered]@{
+            version   = $v
+            notes     = ($notas -join "`n").Trim()
+            pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = [ordered]@{
+              'windows-x86_64' = [ordered]@{
+                signature = $sig
+                url       = "$base/download/v$v/DQZ-instalar.exe"
+              }
+            }
+          }
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          [IO.File]::WriteAllText((Join-Path $PWD 'salida\latest.json'), ($datos | ConvertTo-Json -Depth 5), $utf8)
+
+      - name: Subir archivos como artifact
+        if: ${{ !(github.ref_type == 'tag' || inputs.publicar) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dqz-prueba
+          path: |
+            salida/DQZ-instalar.exe
+            salida/latest.json
+
+      - name: Crear la release
+        if: ${{ github.ref_type == 'tag' || inputs.publicar }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          gh release create "v$env:VERSION" salida/DQZ-instalar.exe salida/latest.json --title "DQZ $env:VERSION" --generate-notes --latest
