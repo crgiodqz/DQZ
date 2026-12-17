@@ -65,14 +65,16 @@ Solo una tarea pesada a la vez (analizar, acomodar/buscar más, exportar): otra 
   "marcos": [{ "id": 0, "caja": Caja, "ancho_mm": 1570, "alto_mm": 9320, "piezas": 32 }],
   "marco_principal": 0 | null,
   "ancho_sugerido_cm": 157.0 | null,
-  "descartes": [{ "motivo": "marco", "texto": "Marco del pliego", "dudoso": false, "caja": Caja, "contorno": [[x, y], ...] }],
+  "descartes": [{ "id": 0, "motivo": "marco", "texto": "Marco del pliego", "dudoso": false, "agrupable": false, "caja": Caja, "contorno": [[x, y], ...] }],
+  "juntadas": [[2, 7], ...],
   "dudosos": 0, "area_total_mm2": 7629000.0,
   "avisos": ["Hay 2 contornos que no sé si son piezas (resaltados en la vista); no se acomodan."],
   "detalle_tecnico": ["..."], "segundos": 0.72
 }
 ```
 - `contorno` ya viene simplificado para dibujar (0,3 mm). `grupo` es un índice de `grupos`. `marco` dice en qué marco del pliego está la pieza (para "solo lo del marco").
-- `descartes` es lo que no es pieza, para pintarlo en gris. `motivo`: `marco`, `muy_grande`, `recorte_de_imagen`, `rebanadas`, `sombreado`, `contenido` (parte del diseño dentro de una pieza: conviene no dibujarlo). `dudoso: true` = resaltarlo. Los dudosos no se pueden tildar (no se acomodan).
+- `descartes` es lo que no es pieza, para pintarlo en gris. `motivo`: `marco`, `muy_grande`, `recorte_de_imagen`, `rebanadas`, `sombreado`, `contenido` (parte del diseño dentro de una pieza: conviene no dibujarlo). `dudoso: true` = resaltarlo. Los dudosos no se pueden tildar (no se acomodan). `id` es el índice en `descartes`. `agrupable: true` = descarte suelto (no es el marco ni está dentro de una pieza) que se puede meter en un grupo a mano; si no, no sale en el PDF.
+- `juntadas` = grupos que se arman solos si `juntar_adentro` es `true`: una pieza con al menos la mitad de su área encima de otra más grande (un logo que asoma del borde). El marco del pliego no es pieza: nunca junta.
 - Los grupos se nombran por tamaño ("56×80", cm de la caja); no se distingue "cuerpo" de "manga".
 - Ancho por defecto: `ancho_sugerido_cm` o, si es `null`, `configuracion.ultimo_ancho_cm`.
 
@@ -80,9 +82,11 @@ Solo una tarea pesada a la vez (analizar, acomodar/buscar más, exportar): otra 
 - `acomodar({ parametros })` → `Resultado` cuando termina el tiempo o se cancela. Mientras busca emite `acomodo:avance`.
 ```json
 parametros = { "piezas": [0, 1, 5] | null, "ancho_cm": 157, "separacion_cm": 0.5, "giro_grados": 90,
-               "tiempo_s": 60, "largo_max_cm": null, "semilla": 0 }
+               "tiempo_s": 60, "largo_max_cm": null, "semilla": 0,
+               "grupos": [{ "piezas": [3, 4], "descartes": [1] }], "juntar_adentro": true }
 ```
   `piezas` = ids tildados (`null` = todas). Los demás campos son opcionales (por defecto: los de fábrica de la configuración); pasarlos siempre desde la configuración. Guarda `ancho_cm` como `ultimo_ancho_cm`.
+  `grupos` (por defecto `[]`): cada grupo se acomoda como una sola pieza y sus miembros conservan las posiciones relativas del original. Solo cuentan las piezas tildadas; los descartes tienen que ser `agrupable`. Grupos que comparten algo se unen, y también con `juntadas` si `juntar_adentro` (por defecto `true`). Errores: `parametros` si un id no existe o no se puede agrupar; `pieza_no_entra` si el grupo entero no entra.
 - `cancelar()` → nada. La búsqueda en curso termina en menos de 1 s (salvo en los primeros 1-2 s, mientras arma la primera solución) y `acomodar`/`buscar_mas` devuelven el mejor resultado hasta ahora con `cancelado: true`: es un resultado válido y exportable.
 - `buscar_mas({ segundos })` → `Resultado`. Sigue desde el mejor resultado (nunca empeora). `segundos: null` usa `configuracion.buscar_mas_s`. Mismas piezas y parámetros que el último `acomodar`.
 
@@ -95,9 +99,11 @@ parametros = { "piezas": [0, 1, 5] | null, "ancho_cm": 157, "separacion_cm": 0.5
   "largo_max_mm": 6000 | null, "supera_largo_max": false,
   "avisos": ["El pliego mide 612,3 cm de largo y supera el máximo de 600 cm."],
   "verificacion": { "ok": true, "superposiciones": 0, "separacion_minima_mm": 10.4, "dentro_del_ancho": true, "sin_espejos": true },
-  "ubicaciones": [{ "pieza": 0, "grupo": 3, "giro": 90, "matriz": [a, b, c, d, e, f] }]
+  "ubicaciones": [{ "pieza": 0, "grupo": 3, "giro": 90, "matriz": [a, b, c, d, e, f] }],
+  "descartes": [{ "descarte": 1, "matriz": [a, b, c, d, e, f] }]
 }
 ```
+- `ubicaciones` trae una entrada por pieza (las de un grupo comparten la matriz) y `piezas` las cuenta todas. `descartes` son los descartes agrupados, con la matriz de su grupo.
 - Si supera el largo máximo solo se avisa (`supera_largo_max` + aviso); no se corta ni se parte.
 - `verificacion` se mide sobre los contornos reales. `ok: false` no debería pasar nunca: mostrar el aviso.
 
@@ -142,7 +148,7 @@ Configuracion = { "separacion_cm": 0.5, "giro_grados": 0, "tiempo_s": 60, "busca
 |---|---|
 | `archivo:soltado` | `{ "ruta": "C:\\...\\x.pdf" \| null, "rutas": [...] }` — `ruta` es el primer PDF soltado; `null` si no había ninguno. |
 | `analisis:etapa` | `{ "etapa": "leyendo" \| "interpretando" \| "detectando" }` |
-| `acomodo:avance` | `{ "fase": "construyendo" \| "explorando" \| "comprimiendo", "segundos": 12.3, "segundos_total": 60, "largo_mm": 6012.5 \| null, "aprovechamiento": 0.81 \| null, "ubicaciones": [...] \| null }` |
+| `acomodo:avance` | `{ "fase": "construyendo" \| "explorando" \| "comprimiendo", "segundos": 12.3, "segundos_total": 60, "largo_mm": 6012.5 \| null, "aprovechamiento": 0.81 \| null, "ubicaciones": [...] \| null, "descartes": [...] \| null }` |
 | `exportar:avance` | `{ "etapa": "preparando" \| "armando" \| "guardando" \| "verificando" \| "listo", "fraccion": 0.4 }` |
 
 - `acomodo:avance` llega al cambiar de fase (sin `largo_mm` ni `ubicaciones`) y en **cada mejora** (con el largo nuevo y las posiciones de todas las piezas): con eso se dibuja el pliego que se va acortando. Las mejoras llegan seguidas al principio (con el PDF real, ~120 en 60 s): dibujar en `requestAnimationFrame` con la última recibida. El tiempo transcurrido entre avisos lo lleva la interfaz con su propio reloj.

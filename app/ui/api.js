@@ -76,9 +76,10 @@
       marcos: [{ id: 0, caja: caja(marcoC), ancho_mm: frameW, alto_mm: frameH, piezas: piezas.length }],
       marco_principal: 0, ancho_sugerido_cm: frameW / 10,
       descartes: [
-        { motivo: "marco", texto: "Marco del pliego", dudoso: false, caja: caja(marcoC), contorno: marcoC },
-        { motivo: "sombreado", texto: "Sombreado", dudoso: true, caja: caja(dud), contorno: dud },
+        { id: 0, motivo: "marco", texto: "Marco del pliego", dudoso: false, agrupable: false, caja: caja(marcoC), contorno: marcoC },
+        { id: 1, motivo: "sombreado", texto: "Sombreado", dudoso: true, agrupable: true, caja: caja(dud), contorno: dud },
       ],
+      juntadas: [],
       dudosos: 1, area_total_mm2: piezas.reduce((s, p) => s + p.area_mm2, 0),
       avisos: ["Hay 1 contorno que no sé si es una pieza (resaltado en la vista); no se acomoda."],
       detalle_tecnico: ["simulación: 30 piezas inventadas", "1 contorno dudoso"], segundos: 0.72,
@@ -104,8 +105,33 @@
   async function correrBusqueda(segundos, desde) {
     const prm = ultimosParametros;
     const ancho = prm.ancho_cm * 10, sep = prm.separacion_cm * 10;
-    const sel = prm.piezas ? prm.piezas.map((i) => resumen.piezas[i]) : resumen.piezas;
-    const final = empaquetar(sel, ancho, sep, 0, 0);
+    const sueltas = prm.piezas ? prm.piezas.map((i) => resumen.piezas[i]) : resumen.piezas;
+    // Grupos: cada grupo se empaqueta como una sola caja y todos comparten la matriz.
+    const elegidas = new Set(sueltas.map((p) => p.id)), enGrupo = new Map();
+    const unidades = [];
+    for (const g of prm.grupos || []) {
+      const ps = g.piezas.filter((i) => elegidas.has(i));
+      if (!ps.length && !g.descartes.length) continue;
+      const cajas = [...ps.map((i) => resumen.piezas[i].caja), ...g.descartes.map((i) => resumen.descartes[i].caja)];
+      const cj = { xmin: Math.min(...cajas.map((c) => c.xmin)), ymin: Math.min(...cajas.map((c) => c.ymin)), xmax: Math.max(...cajas.map((c) => c.xmax)), ymax: Math.max(...cajas.map((c) => c.ymax)) };
+      const u = { id: 10000 + unidades.length, grupo: ps.length ? resumen.piezas[ps[0]].grupo : 0, caja: cj, area_mm2: ps.reduce((s, i) => s + resumen.piezas[i].area_mm2, 0), miembros: ps, descartes: g.descartes };
+      ps.forEach((i) => enGrupo.set(i, u));
+      unidades.push(u);
+    }
+    const sel = [...sueltas.filter((p) => !enGrupo.has(p.id)), ...unidades];
+    const expandir = (r) => {
+      const ubic = [], desc = [];
+      for (const x of r.ubic) {
+        const u = unidades.find((v) => v.id === x.pieza);
+        if (!u) { ubic.push(x); continue; }
+        u.miembros.forEach((i) => ubic.push({ ...x, pieza: i, grupo: resumen.piezas[i].grupo }));
+        u.descartes.forEach((i) => desc.push({ descarte: i, matriz: x.matriz }));
+      }
+      ubic.sort((a, b) => a.pieza - b.pieza);
+      return { ...r, ubic, desc };
+    };
+    const emp = (...a) => expandir(empaquetar(...a));
+    const final = emp(sel, ancho, sep, 0, 0);
     const area = sel.reduce((s, p) => s + p.area_mm2, 0);
     const t0 = performance.now();
     let mejor = desde || null, fase = "construyendo";
@@ -119,11 +145,11 @@
       const nuevaFase = f < 0.1 ? "construyendo" : f < 0.7 ? "explorando" : "comprimiendo";
       const extra = desde ? 4 * (1 - f) ** 2 : 160 * (1 - f) ** 2;
       const mezcla = Math.max(0, 0.9 * (1 - f * 1.6));
-      const c = empaquetar(sel, ancho, sep, extra, mezcla);
+      const c = emp(sel, ancho, sep, extra, mezcla);
       if (!mejor || c.largo < mejor.largo - 0.1) {
         mejor = c;
         emitir("acomodo:avance", { fase: nuevaFase, segundos: s, segundos_total: segundos, largo_mm: c.largo,
-          aprovechamiento: area / (ancho * c.largo), ubicaciones: c.ubic });
+          aprovechamiento: area / (ancho * c.largo), ubicaciones: c.ubic, descartes: c.desc });
       } else if (nuevaFase !== fase) {
         emitir("acomodo:avance", { fase: nuevaFase, segundos: s, segundos_total: segundos, largo_mm: null, aprovechamiento: null, ubicaciones: null });
       }
@@ -138,12 +164,12 @@
     const nf = (n) => n.toFixed(1).replace(".", ",");
     return {
       ancho_mm: ancho, largo_mm: mejorFinal.largo, separacion_mm: sep, giro_grados: prm.giro_grados,
-      aprovechamiento: area / (ancho * mejorFinal.largo), area_piezas_mm2: area, piezas: sel.length,
+      aprovechamiento: area / (ancho * mejorFinal.largo), area_piezas_mm2: area, piezas: sueltas.length,
       segundos_busqueda: seg + (resultado ? resultado.segundos_busqueda : 0), busquedas: (resultado ? resultado.busquedas : 0) + 1, cancelado,
       largo_max_mm: lmax != null ? lmax * 10 : null, supera_largo_max: supera,
       avisos: supera ? [`El pliego mide ${nf(mejorFinal.largo / 10)} cm de largo y supera el máximo de ${nf(lmax)} cm.`] : [],
       verificacion: { ok: true, superposiciones: 0, separacion_minima_mm: sep, dentro_del_ancho: true, sin_espejos: true },
-      ubicaciones: mejorFinal.ubic,
+      ubicaciones: mejorFinal.ubic, descartes: mejorFinal.desc || [],
     };
   }
 
@@ -189,7 +215,7 @@
       if (ocupado()) throw ocupado();
       tarea = "acomodando";
       try {
-        const prev = { largo: resultado.largo_mm, ubic: resultado.ubicaciones };
+        const prev = { largo: resultado.largo_mm, ubic: resultado.ubicaciones, desc: resultado.descartes };
         resultado = await correrBusqueda(segundos ?? config.buscar_mas_s, prev);
         return resultado;
       } finally { tarea = null; }

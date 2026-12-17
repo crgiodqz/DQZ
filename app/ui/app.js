@@ -23,8 +23,9 @@
     avance: null, ultAv: null, totalS: 60, exportado: null, exportando: null,
     tokenAnalisis: 0, cargaInicio: 0, hover: null, version: "",
     configAbierta: false, vacioPaso: null,
+    sel: new Set(), gruposManual: [], caja: null, ubicDesc: null, descPath: new Map(),
   };
-  let ui = { lateral: true, relPagina: 1, relPliego: 1, sonido: true, volumen: 35 };
+  let ui = { lateral: true, relPagina: 1, relPliego: 1, sonido: true, volumen: 35, juntar: true };
   try { ui = { ...ui, ...JSON.parse(localStorage.getItem("dqz-ui") || "{}") }; } catch (_) { /* sin guardado previo */ }
   const guardarUi = () => { try { localStorage.setItem("dqz-ui", JSON.stringify(ui)); } catch (_) { /* nada */ } };
   const sonar = { bien: () => window.Sonido && Sonido.bien(), mal: () => window.Sonido && Sonido.mal(), aviso: () => window.Sonido && Sonido.aviso() };
@@ -269,6 +270,8 @@
     S.tildadas = new Set(resumen.piezas.map((p) => p.id));
     S.paths = new Map(resumen.piezas.map((p) => [p.id, trazo(p.contorno)]));
     S.descartes = resumen.descartes.filter((d) => d.motivo !== "contenido").map((d) => ({ d, path: trazo(d.contorno) }));
+    S.descPath = new Map(S.descartes.map(({ d, path }) => [d.id, path]));
+    S.sel = new Set(); S.gruposManual = []; S.ubicDesc = null;
     if (S.yaAbrio) cam.pagina.manual = false; // el zoom recordado vale para el primer PDF de la sesión
     S.yaAbrio = true; cam.pagina.k = 0; cam.pliego.manual = false;
     prepararRevisar();
@@ -306,9 +309,68 @@
     const det = [...(r.detalle_tecnico || []), `Análisis en ${fmt(r.segundos, 2)} s`];
     $("r-detalle").textContent = det.join("\n");
     $("r-detalle-sec").hidden = false;
+    $("juntar").checked = ui.juntar !== false;
     renderGrupos();
     actualizarCuenta();
+    actualizarGrupos();
   }
+
+  // ---------------------------------------------------------------- agrupar
+  // Claves de la selección: "p<id>" (pieza) o "d<id>" (descarte agrupable).
+  const esPieza = (k) => k[0] === "p", idDe = (k) => +k.slice(1);
+  const clavesDe = (g) => [...g.piezas.map((i) => "p" + i), ...g.descartes.map((i) => "d" + i)];
+  const juntadas = () => (ui.juntar !== false && S.resumen ? S.resumen.juntadas || [] : []);
+  function cajaDe(k) {
+    if (esPieza(k)) return S.resumen.piezas[idDe(k)].caja;
+    return S.resumen.descartes[idDe(k)].caja;
+  }
+  function agrupar() {
+    if (S.fase !== "revisar" || S.sel.size < 2) return;
+    const junta = new Set(S.sel);
+    const quedan = [];
+    for (const g of S.gruposManual) {
+      const cl = clavesDe(g);
+      if (cl.some((k) => junta.has(k))) cl.forEach((k) => junta.add(k)); else quedan.push(g);
+    }
+    const nuevo = { piezas: [], descartes: [] };
+    for (const k of junta) (esPieza(k) ? nuevo.piezas : nuevo.descartes).push(idDe(k));
+    nuevo.piezas.sort((a, b) => a - b); nuevo.descartes.sort((a, b) => a - b);
+    S.gruposManual = [...quedan, nuevo];
+    S.sel = new Set();
+    sonar.bien();
+    actualizarGrupos();
+  }
+  function desagrupar() {
+    if (S.fase !== "revisar" || !S.sel.size) return;
+    const antes = S.gruposManual.length;
+    S.gruposManual = S.gruposManual.filter((g) => !clavesDe(g).some((k) => S.sel.has(k)));
+    if (S.gruposManual.length === antes) {
+      const auto = juntadas().some((g) => g.some((i) => S.sel.has("p" + i)));
+      $("g-estado").textContent = auto ? "Esas piezas se juntan solas porque se pisan: destildá «Juntar lo que está adentro de otra pieza» para separarlas." : "Lo elegido no está en ningún grupo.";
+      sonar.aviso();
+      return;
+    }
+    S.sel = new Set();
+    actualizarGrupos();
+  }
+  function actualizarGrupos(mensaje) {
+    const n = S.gruposManual.length, a = juntadas().length;
+    $("b-agrupar").disabled = S.sel.size < 2;
+    $("b-desagrupar").disabled = S.sel.size === 0;
+    const partes = [];
+    if (n) partes.push(`${n} grupo${n === 1 ? "" : "s"} a mano`);
+    if (a) partes.push(`${a} juntada${a === 1 ? "" : "s"} sola${a === 1 ? "" : "s"}`);
+    if (S.sel.size) partes.push(`${S.sel.size} elegida${S.sel.size === 1 ? "" : "s"}`);
+    $("g-estado").textContent = mensaje || partes.join(" · ");
+    pedirDibujo();
+  }
+  function alternarSeleccion(k) {
+    S.sel.has(k) ? S.sel.delete(k) : S.sel.add(k);
+    actualizarGrupos();
+  }
+  $("b-agrupar").onclick = agrupar;
+  $("b-desagrupar").onclick = desagrupar;
+  $("juntar").onchange = (e) => { ui.juntar = e.target.checked; guardarUi(); actualizarGrupos(); };
   function renderGrupos() {
     const cont = $("grupos");
     if (!S.resumen) { cont.innerHTML = ""; return; }
@@ -397,8 +459,9 @@
     const parametros = {
       piezas: [...S.tildadas], ancho_cm: parseNum($("in-ancho").value), separacion_cm: parseNum($("in-sep").value),
       giro_grados: c.giro_grados, tiempo_s: c.tiempo_s, largo_max_cm: c.largo_max_cm, semilla: 0,
+      grupos: S.gruposManual, juntar_adentro: ui.juntar !== false,
     };
-    S.resultado = null; S.exportado = null; S.ubic = null; S.largoVivo = null; S.aprovVivo = null; S.lref = 0; S.avisoMaxDado = false;
+    S.resultado = null; S.exportado = null; S.ubic = null; S.ubicDesc = null; S.largoVivo = null; S.aprovVivo = null; S.lref = 0; S.avisoMaxDado = false;
     S.anchoMm = parametros.ancho_cm * 10; S.piezasN = parametros.piezas.length;
     cam.pliego.manual = false; cam.pliego.k = 0;
     iniciarBusqueda(parametros.tiempo_s);
@@ -420,7 +483,7 @@
   function detenerReloj() { clearInterval(S.reloj); S.reloj = null; }
   function terminarBusqueda(r) {
     detenerReloj();
-    S.resultado = r; S.ubic = r.ubicaciones; S.largoVivo = r.largo_mm; S.aprovVivo = r.aprovechamiento;
+    S.resultado = r; S.ubic = r.ubicaciones; S.ubicDesc = r.descartes || null; S.largoVivo = r.largo_mm; S.aprovVivo = r.aprovechamiento;
     S.anchoMm = r.ancho_mm; S.lref = r.largo_mm; S.exportado = null;
     S.fase = "resultado";
     if (!cam.pliego.manual) cam.pliego.k = 0;
@@ -448,7 +511,7 @@
     S.avance = a; S.ultAv = { seg: a.segundos, rec: performance.now() };
     S.totalS = a.segundos_total || S.totalS;
     if (a.ubicaciones) {
-      S.ubic = a.ubicaciones; S.largoVivo = a.largo_mm; S.aprovVivo = a.aprovechamiento;
+      S.ubic = a.ubicaciones; S.ubicDesc = a.descartes || null; S.largoVivo = a.largo_mm; S.aprovVivo = a.aprovechamiento;
       if (a.largo_mm > S.lref) { S.lref = a.largo_mm; if (!cam.pliego.manual) cam.pliego.k = 0; }
     }
     pedirDibujo();
@@ -915,7 +978,29 @@
         ctx.stroke(path); ctx.setLineDash([]);
         if (S.hover === p.id) { ctx.strokeStyle = COL.texto; ctx.lineWidth = lw(2.5); ctx.stroke(path); }
       }
+      // Grupos: recuadro punteado (a mano, acento; solas, gris) y lo elegido.
+      const enManual = new Set(S.gruposManual.flatMap((g) => g.descartes));
+      for (const id of enManual) { const path = S.descPath.get(id); if (path) { ctx.fillStyle = COL["acento-suave"] || COL.panel; ctx.fill(path); } }
+      const recuadro = (claves, color) => {
+        let c = null;
+        for (const k of claves) { const b = cajaDe(k); c = c ? { xmin: Math.min(c.xmin, b.xmin), ymin: Math.min(c.ymin, b.ymin), xmax: Math.max(c.xmax, b.xmax), ymax: Math.max(c.ymax, b.ymax) } : { ...b }; }
+        if (!c) return;
+        const m = lw(5);
+        ctx.setLineDash([lw(7), lw(4)]); ctx.strokeStyle = color; ctx.lineWidth = lw(1.5);
+        ctx.strokeRect(c.xmin - m, c.ymin - m, c.xmax - c.xmin + 2 * m, c.ymax - c.ymin + 2 * m); ctx.setLineDash([]);
+      };
+      for (const g of juntadas()) recuadro(g.map((i) => "p" + i), COL.texto2);
+      for (const g of S.gruposManual) recuadro(clavesDe(g), COL.acento);
+      for (const k of S.sel) {
+        const path = esPieza(k) ? S.paths.get(idDe(k)) : S.descPath.get(idDe(k));
+        if (path) { ctx.strokeStyle = COL.acento; ctx.lineWidth = lw(3); ctx.stroke(path); }
+      }
       tx(dpr, 0, 0, dpr, 0, 0);
+      if (S.caja) {
+        const { x0, y0, x1, y1 } = S.caja;
+        ctx.setLineDash([4, 3]); ctx.strokeStyle = COL.acento; ctx.lineWidth = 1;
+        ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); ctx.setLineDash([]);
+      }
       for (const p of r.piezas) {
         const cx = ex + ((p.caja.xmin + p.caja.xmax) / 2) * k, cy = fy - ((p.caja.ymin + p.caja.ymax) / 2) * k;
         const pw = (p.caja.xmax - p.caja.xmin) * k, ph = (p.caja.ymax - p.caja.ymin) * k;
@@ -943,6 +1028,13 @@
           tx(a0 * a, d0 * b, a0 * c, d0 * d, a0 * e + e0, d0 * f + f0);
           ctx.fillStyle = colorGrupo(u.grupo, 0.55); ctx.fill(path);
           ctx.strokeStyle = colorGrupo(u.grupo, 1); ctx.lineWidth = lw(1.2); ctx.stroke(path);
+        }
+        for (const u of S.ubicDesc || []) {
+          const [a, b, c, d, e, f] = u.matriz, path = S.descPath.get(u.descarte);
+          if (!path) continue;
+          tx(a0 * a, d0 * b, a0 * c, d0 * d, a0 * e + e0, d0 * f + f0);
+          ctx.fillStyle = COL["acento-suave"] || COL.panel; ctx.fill(path);
+          ctx.strokeStyle = COL.acento; ctx.lineWidth = lw(1.2); ctx.stroke(path);
         }
         tx(dpr, 0, 0, dpr, 0, 0);
         for (const u of S.ubic) {
@@ -982,6 +1074,29 @@
     }
     return null;
   }
+  // Pieza o descarte agrupable bajo el cursor, como clave de selección.
+  function claveEn(px, py) {
+    const id = piezaEn(px, py);
+    if (id != null) return "p" + id;
+    if (modo() !== "pagina" || !S.resumen) return null;
+    const lim = limites(), { k, ex, fy } = mundoAPantalla("pagina", lim);
+    const x = (px - ex) / k, y = (fy - py) / k;
+    for (const { d } of S.descartes) {
+      const b = d.caja;
+      if (d.agrupable && x >= b.xmin && x <= b.xmax && y >= b.ymin && y <= b.ymax && dentro(d.contorno, x, y)) return "d" + d.id;
+    }
+    return null;
+  }
+  function elegirEnCaja(c, sumar) {
+    const lim = limites(), { k, ex, fy } = mundoAPantalla("pagina", lim);
+    const xa = (Math.min(c.x0, c.x1) - ex) / k, xb = (Math.max(c.x0, c.x1) - ex) / k;
+    const ya = (fy - Math.max(c.y0, c.y1)) / k, yb = (fy - Math.min(c.y0, c.y1)) / k;
+    const adentro = (b) => b.xmin >= xa && b.xmax <= xb && b.ymin >= ya && b.ymax <= yb;
+    if (!sumar) S.sel = new Set();
+    for (const p of S.resumen.piezas) if (adentro(p.caja)) S.sel.add("p" + p.id);
+    for (const { d } of S.descartes) if (d.agrupable && adentro(d.caja)) S.sel.add("d" + d.id);
+    actualizarGrupos();
+  }
   function alternarPieza(id) {
     S.tildadas.has(id) ? S.tildadas.delete(id) : S.tildadas.add(id);
     actualizarCuenta();
@@ -999,9 +1114,9 @@
   let arrastre = null, dist0 = 0;
   cv.addEventListener("pointerdown", (e) => {
     cv.focus({ preventScroll: true });
-    cv.setPointerCapture(e.pointerId);
+    try { cv.setPointerCapture(e.pointerId); } catch (_) { /* puntero sintético */ }
     punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    arrastre = { x: e.clientX, y: e.clientY, movido: false };
+    arrastre = { x: e.clientX, y: e.clientY, movido: false, caja: e.shiftKey && punteros.size === 1 && modo() === "pagina" && S.fase === "revisar", ctrl: e.ctrlKey || e.metaKey };
     if (punteros.size === 2) { const [a, b] = [...punteros.values()]; dist0 = Math.hypot(a.x - b.x, a.y - b.y); }
   });
   cv.addEventListener("pointermove", (e) => {
@@ -1015,8 +1130,11 @@
         dist0 = d; arrastre && (arrastre.movido = true); return;
       }
       if (arrastre) {
-        if (!arrastre.movido && Math.hypot(e.clientX - arrastre.x, e.clientY - arrastre.y) > 4) { arrastre.movido = true; cv.classList.add("moviendo"); }
-        if (arrastre.movido) mover(e.clientX - prev.x, e.clientY - prev.y);
+        if (!arrastre.movido && Math.hypot(e.clientX - arrastre.x, e.clientY - arrastre.y) > 4) { arrastre.movido = true; if (!arrastre.caja) cv.classList.add("moviendo"); }
+        if (arrastre.movido && arrastre.caja) {
+          S.caja = { x0: arrastre.x - r.left, y0: arrastre.y - r.top, x1: e.clientX - r.left, y1: e.clientY - r.top };
+          pedirDibujo();
+        } else if (arrastre.movido) mover(e.clientX - prev.x, e.clientY - prev.y);
       }
     } else {
       const id = piezaEn(e.clientX - r.left, e.clientY - r.top);
@@ -1027,9 +1145,18 @@
     const click = arrastre && !arrastre.movido && punteros.size === 1;
     punteros.delete(e.pointerId);
     cv.classList.remove("moviendo");
-    if (click && e.type === "pointerup") {
-      const r = cv.getBoundingClientRect(), id = piezaEn(e.clientX - r.left, e.clientY - r.top);
-      if (id != null) alternarPieza(id);
+    if (S.caja) {
+      if (e.type === "pointerup") elegirEnCaja(S.caja, arrastre && arrastre.ctrl);
+      S.caja = null; pedirDibujo();
+    } else if (click && e.type === "pointerup") {
+      const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+      if ((e.shiftKey || e.ctrlKey || e.metaKey) && S.fase === "revisar") {
+        const k = claveEn(px, py);
+        if (k) alternarSeleccion(k);
+      } else {
+        const id = piezaEn(px, py);
+        if (id != null) alternarPieza(id);
+      }
     }
     if (!punteros.size) arrastre = null;
   };
@@ -1053,6 +1180,7 @@
     else if (ctrl && e.key === "Enter") { e.preventDefault(); acomodar(); }
     else if (ctrl && e.key.toLowerCase() === "e") { e.preventDefault(); exportar(null); }
     else if (ctrl && e.key === ",") { e.preventDefault(); abrirConfig(!S.configAbierta); }
+    else if (ctrl && e.key.toLowerCase() === "g" && S.fase === "revisar") { e.preventDefault(); if (e.shiftKey) desagrupar(); else agrupar(); }
     else if (e.key === "Escape") {
       if (S.fase === "acomodando" || S.fase === "cargando") cancelar();
       else if (S.configAbierta) abrirConfig(false);
