@@ -1,4 +1,5 @@
-﻿# Arma el instalador de DQZ, lo firma para el actualizador y, si se pide, publica
+﻿# ALTERNATIVA DE EMERGENCIA: el camino normal es subir una etiqueta vX.Y.Z (lo compila GitHub Actions).
+# Arma el instalador de DQZ, lo firma para el actualizador y, si se pide, publica
 # la versión en GitHub Releases.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\publicar.ps1 -Version 0.2.0 -Notas "Qué cambió"            (solo arma los archivos)

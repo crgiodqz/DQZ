@@ -16,15 +16,20 @@ DQZ avisa cuando hay una versión nueva. En **Configuración → Actualizar → 
 
 ## Publicar una versión
 
-Se publica desde la PC del dueño, porque la clave de firma no sale de ahí. Con todo commiteado en `main`:
+Compila y publica GitHub Actions (`.github/workflows/publicar.yml`), con la clave de firma guardada como secreto del repositorio. Camino normal:
+
+1. Cambiá la versión en `Cargo.toml` (`[workspace.package]`) y hacé commit en `main`.
+2. `git tag -a vX.Y.Z -m "Qué cambió"` y `git push origin main --tags`. La etiqueta tiene que coincidir con la versión de `Cargo.toml`; el mensaje de la etiqueta va como notas.
+
+El workflow corre los tests, arma el instalador, lo firma y crea la release con `DQZ-instalar.exe` y `latest.json`. Para probarlo sin publicar: pestaña Actions, Publicar, Run workflow con "publicar" apagado (deja los archivos como artifact).
+
+**Alternativa de emergencia** (compilar en la PC, necesita Rust y la clave local):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\publicar.ps1 -Version 0.2.0 -Notas "Qué cambió" -Publicar
 ```
 
-Sin `-Publicar` solo deja el instalador y `latest.json` en `muestras\release\`. Con `-Publicar` además commitea el número de versión, hace `git push` y crea la release.
-
-Hace falta: Rust, `cargo install tauri-cli --locked`, `gh` con sesión iniciada y la clave en `%USERPROFILE%\.dqz\actualizador.key`. **Guardá una copia de esa clave en un lugar seguro**: si se pierde, las instalaciones existentes no aceptan más actualizaciones y hay que reinstalar a mano.
+Sin `-Publicar` solo deja el instalador y `latest.json` en `muestras\release\`. Con `-Publicar` además commitea la versión, hace `git push` y crea la release. Hace falta Rust, `cargo install tauri-cli --locked`, `gh` con sesión y la clave en `%USERPROFILE%\.dqz\actualizador.key`. Hace falta: Rust, `cargo install tauri-cli --locked`, `gh` con sesión iniciada y la clave en `%USERPROFILE%\.dqz\actualizador.key`. **Guardá una copia de esa clave en un lugar seguro**: si se pierde, las instalaciones existentes no aceptan más actualizaciones y hay que reinstalar a mano.
 
 ## Programar
 
