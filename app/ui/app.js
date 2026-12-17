@@ -325,8 +325,10 @@
     if (esPieza(k)) return S.resumen.piezas[idDe(k)].caja;
     return S.resumen.descartes[idDe(k)].caja;
   }
+  // Dos o más cosas, o un descarte solo (un dudoso que sí hay que acomodar).
+  const puedeAgrupar = () => S.sel.size >= 2 || [...S.sel].some((k) => !esPieza(k));
   function agrupar() {
-    if (S.fase !== "revisar" || S.sel.size < 2) return;
+    if (S.fase !== "revisar" || !puedeAgrupar()) return;
     const junta = new Set(S.sel);
     const quedan = [];
     for (const g of S.gruposManual) {
@@ -356,7 +358,7 @@
   }
   function actualizarGrupos(mensaje) {
     const n = S.gruposManual.length, a = juntadas().length;
-    $("b-agrupar").disabled = S.sel.size < 2;
+    $("b-agrupar").disabled = !puedeAgrupar();
     $("b-desagrupar").disabled = S.sel.size === 0;
     const partes = [];
     if (n) partes.push(`${n} grupo${n === 1 ? "" : "s"} a mano`);

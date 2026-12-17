@@ -68,12 +68,12 @@ Solo una tarea pesada a la vez (analizar, acomodar/buscar más, exportar): otra 
   "descartes": [{ "id": 0, "motivo": "marco", "texto": "Marco del pliego", "dudoso": false, "agrupable": false, "caja": Caja, "contorno": [[x, y], ...] }],
   "juntadas": [[2, 7], ...],
   "dudosos": 0, "area_total_mm2": 7629000.0,
-  "avisos": ["Hay 2 contornos que no sé si son piezas (resaltados en la vista); no se acomodan."],
+  "avisos": ["Hay 2 contornos que no sé si son piezas (resaltados en la vista); no se acomodan salvo que los agrupes (Shift + clic y Agrupar)."],
   "detalle_tecnico": ["..."], "segundos": 0.72
 }
 ```
 - `contorno` ya viene simplificado para dibujar (0,3 mm). `grupo` es un índice de `grupos`. `marco` dice en qué marco del pliego está la pieza (para "solo lo del marco").
-- `descartes` es lo que no es pieza, para pintarlo en gris. `motivo`: `marco`, `muy_grande`, `recorte_de_imagen`, `rebanadas`, `sombreado`, `contenido` (parte del diseño dentro de una pieza: conviene no dibujarlo). `dudoso: true` = resaltarlo. Los dudosos no se pueden tildar (no se acomodan). `id` es el índice en `descartes`. `agrupable: true` = descarte suelto (no es el marco ni está dentro de una pieza) que se puede meter en un grupo a mano; si no, no sale en el PDF.
+- `descartes` es lo que no es pieza, para pintarlo en gris. `motivo`: `marco`, `muy_grande`, `recorte_de_imagen`, `rebanadas`, `sombreado`, `contenido` (parte del diseño dentro de una pieza: conviene no dibujarlo). `dudoso: true` = resaltarlo. Los dudosos no se pueden tildar; se acomodan solo si se agrupan (un dudoso suelto puede ser un grupo propio). `id` es el índice en `descartes`. `agrupable: true` = descarte suelto (no es el marco ni está dentro de una pieza) que se puede meter en un grupo a mano; si no, no sale en el PDF.
 - `juntadas` = grupos que se arman solos si `juntar_adentro` es `true`: una pieza con al menos la mitad de su área encima de otra más grande (un logo que asoma del borde). El marco del pliego no es pieza: nunca junta.
 - Los grupos se nombran por tamaño ("56×80", cm de la caja); no se distingue "cuerpo" de "manga".
 - Ancho por defecto: `ancho_sugerido_cm` o, si es `null`, `configuracion.ultimo_ancho_cm`.

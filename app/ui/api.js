@@ -81,7 +81,7 @@
       ],
       juntadas: [],
       dudosos: 1, area_total_mm2: piezas.reduce((s, p) => s + p.area_mm2, 0),
-      avisos: ["Hay 1 contorno que no sé si es una pieza (resaltado en la vista); no se acomoda."],
+      avisos: ["Hay 1 contorno que no sé si es una pieza (resaltado en la vista); no se acomoda salvo que lo agrupes (Shift + clic y Agrupar)."],
       detalle_tecnico: ["simulación: 30 piezas inventadas", "1 contorno dudoso"], segundos: 0.72,
     };
   }

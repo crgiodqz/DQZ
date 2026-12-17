@@ -244,12 +244,13 @@ pub fn analizar(ruta: &Path, mut etapa: impl FnMut(&str)) -> Result<Analisis, Er
     let dudosos = det.dudosos().count();
     if dudosos > 0 {
         avisos.push(format!(
-            "Hay {dudosos} contorno{} que no sé si {} pieza{} (resaltado{} en la vista); no se acomoda{}.",
+            "Hay {dudosos} contorno{} que no sé si {} pieza{} (resaltado{} en la vista); no se acomoda{} salvo que l{} agrupes (Shift + clic y Agrupar).",
             if dudosos == 1 { "" } else { "s" },
             if dudosos == 1 { "es" } else { "son" },
             if dudosos == 1 { "" } else { "s" },
             if dudosos == 1 { "" } else { "s" },
             if dudosos == 1 { "" } else { "n" },
+            if dudosos == 1 { "o" } else { "os" },
         ));
     }
     let resumen = Resumen {

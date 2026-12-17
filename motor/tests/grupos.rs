@@ -109,5 +109,21 @@ fn juntar_encimadas_y_grupo_a_mano_con_descarte() {
         ..Default::default()
     };
     assert_eq!(an.preparar(&malo).err().unwrap().codigo, "parametros");
+
+    // Un descarte solo (un dudoso) también se puede acomodar como grupo propio.
+    let solo = ParametrosAcomodo {
+        ancho_cm: 60.0,
+        tiempo_s: 2.0,
+        grupos: vec![GrupoManual { piezas: vec![], descartes: vec![d.id] }],
+        ..Default::default()
+    };
+    let mut ac = an.preparar(&solo).unwrap();
+    let res = ac.buscar(2.0, &AtomicBool::new(false), |_| {}).unwrap();
+    assert!(res.verificacion.ok);
+    assert_eq!(res.piezas, 3);
+    assert_eq!(res.descartes.len(), 1);
+    let salida = dir.join("solo.pdf");
+    let inf = sesion::exportar(&an, &ac, &salida, None, true, |_, _| {}).unwrap();
+    assert!(inf.verificacion_ok, "{:?}", inf.errores_verificacion);
     let _ = std::fs::remove_dir_all(dir);
 }
