@@ -272,3 +272,32 @@ fn pdf_real_de_punta_a_punta() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// Con "No girar" cada pieza queda exactamente con la orientación del PDF.
+#[test]
+fn sin_girar_las_piezas_quedan_derechas() {
+    let dir = carpeta_temporal("sin-girar");
+    let pdf = dir.join("moldes.pdf");
+    std::fs::write(&pdf, pdf_sintetico()).unwrap();
+    let an = sesion::analizar(&pdf, |_| {}).unwrap();
+    let r = an.resumen();
+    let ids: Vec<usize> = r.piezas.iter().filter(|p| p.marco.is_none()).map(|p| p.id).collect();
+    let p = ParametrosAcomodo {
+        piezas: Some(ids),
+        ancho_cm: 30.0,
+        separacion_cm: 0.5,
+        giro_grados: 0.0,
+        tiempo_s: 3.0,
+        ..Default::default()
+    };
+    let mut ac = an.preparar(&p).unwrap();
+    let res = ac.buscar(3.0, &AtomicBool::new(false), |_| {}).unwrap();
+    assert_eq!(res.ubicaciones.len(), 6);
+    for u in &res.ubicaciones {
+        let m = u.matriz;
+        assert!((m[0] - 1.0).abs() < 1e-6 && m[1].abs() < 1e-6 && m[2].abs() < 1e-6 && (m[3] - 1.0).abs() < 1e-6, "{m:?}");
+        assert!(u.giro.abs() < 1e-6 || (u.giro - 360.0).abs() < 1e-6);
+    }
+    assert!(res.verificacion.ok);
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -409,14 +409,14 @@ fn error_parametros(mensaje: &str, detalle: impl Into<String>) -> ErrorDqz {
     ErrorDqz::nuevo("parametros", mensaje, detalle)
 }
 
-/// Extensión de un polígono a lo largo de `y` después de girarlo.
-fn extension_y(pol: &[Punto], grados: f64) -> f64 {
+/// Extensión de un polígono a lo ancho del pliego (`x`) después de girarlo.
+fn extension_x(pol: &[Punto], grados: f64) -> f64 {
     let (s, c) = grados.to_radians().sin_cos();
     let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
     for p in pol {
-        let y = s * p.x + c * p.y;
-        a = a.min(y);
-        b = b.max(y);
+        let x = c * p.x - s * p.y;
+        a = a.min(x);
+        b = b.max(x);
     }
     b - a
 }
@@ -488,14 +488,14 @@ impl Analisis {
             progreso: false,
         };
         // ¿Entra cada pieza en el ancho con algún giro permitido? (En sparrow
-        // el ancho del rollo es el eje y de la forma sin girar.)
+        // la forma va girada 90° y el ancho es su eje y: el eje x del pliego.)
         let angulos: Vec<f64> = if opa.giro > 0.0 {
             (0..((360.0 / opa.giro).ceil() as usize).max(1)).map(|k| k as f64 * opa.giro).collect()
         } else {
             vec![0.0]
         };
         for (g, forma) in grupos.iter().zip(&formas) {
-            let menor = angulos.iter().map(|&a| extension_y(forma, a)).fold(f64::INFINITY, f64::min);
+            let menor = angulos.iter().map(|&a| extension_x(forma, a)).fold(f64::INFINITY, f64::min);
             if menor > opa.ancho + 1e-6 {
                 return Err(ErrorDqz::nuevo(
                     "pieza_no_entra",

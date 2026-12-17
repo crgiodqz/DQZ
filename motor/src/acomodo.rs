@@ -229,7 +229,12 @@ impl Busqueda {
                     shape: ExtShape::SimplePolygon(ExtSPolygon(
                         formas[k]
                             .iter()
-                            .map(|p| ((p.x - centros[k].x) as f32, (p.y - centros[k].y) as f32))
+                            .map(|p| {
+                                // Sparrow usa x = largo, y = ancho: la forma entra
+                                // girada +90° para que `al_pliego` la deje derecha.
+                                let (x, y) = (p.x - centros[k].x, p.y - centros[k].y);
+                                ((-y) as f32, x as f32)
+                            })
                             .collect(),
                     )),
                     min_quality: None,
@@ -459,7 +464,10 @@ fn convertir(ctx: &Contexto, sol: &SPSolution, semilla: u64) -> Result<Acomodo, 
         let c = ctx.centros[g];
         let m = geom::luego(
             geom::luego(
-                geom::luego(ctx.a_ref[pieza], geom::traslacion(-c.x, -c.y)),
+                geom::luego(
+                    geom::luego(ctx.a_ref[pieza], geom::traslacion(-c.x, -c.y)),
+                    geom::giro(90.0),
+                ),
                 geom::luego(
                     geom::giro(f64::from(t.rotation)),
                     geom::traslacion(f64::from(t.translation.0), f64::from(t.translation.1)),
