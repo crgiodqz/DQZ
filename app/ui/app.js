@@ -272,8 +272,9 @@
     S.descartes = resumen.descartes.filter((d) => d.motivo !== "contenido").map((d) => ({ d, path: trazo(d.contorno) }));
     S.descPath = new Map(S.descartes.map(({ d, path }) => [d.id, path]));
     S.sel = new Set(); S.gruposManual = []; S.ubicDesc = null;
-    if (S.yaAbrio) cam.pagina.manual = false; // el zoom recordado vale para el primer PDF de la sesión
-    S.yaAbrio = true; cam.pagina.k = 0; cam.pliego.manual = false;
+    // El zoom de la hoja y del pliego se recuerda entre PDFs (y entre sesiones).
+    cam.pagina.manual = Math.abs(ui.relPagina - 1) > 0.01; cam.pagina.k = 0;
+    cam.pliego.manual = Math.abs(ui.relPliego - 1) > 0.01; cam.pliego.k = 0;
     prepararRevisar();
     S.fase = "revisar";
     vista();
@@ -463,7 +464,7 @@
     };
     S.resultado = null; S.exportado = null; S.ubic = null; S.ubicDesc = null; S.largoVivo = null; S.aprovVivo = null; S.lref = 0; S.avisoMaxDado = false;
     S.anchoMm = parametros.ancho_cm * 10; S.piezasN = parametros.piezas.length;
-    cam.pliego.manual = false; cam.pliego.k = 0;
+    cam.pliego.manual = Math.abs(ui.relPliego - 1) > 0.01; cam.pliego.k = 0;
     iniciarBusqueda(parametros.tiempo_s);
     try {
       terminarBusqueda(await llamar("acomodar", { parametros }));
@@ -512,7 +513,7 @@
     S.totalS = a.segundos_total || S.totalS;
     if (a.ubicaciones) {
       S.ubic = a.ubicaciones; S.ubicDesc = a.descartes || null; S.largoVivo = a.largo_mm; S.aprovVivo = a.aprovechamiento;
-      if (a.largo_mm > S.lref) { S.lref = a.largo_mm; if (!cam.pliego.manual) cam.pliego.k = 0; }
+      if (a.largo_mm > S.lref) { S.lref = a.largo_mm; cam.pliego.k = 0; } // recentra (con el zoom recordado si lo hay)
     }
     pedirDibujo();
   });
@@ -872,7 +873,7 @@
 
   // ------------------------------------------------------------------ lienzo
   const cv = $("lienzo"), ctx = cv.getContext("2d");
-  const cam = { pagina: { k: 0, ox: 0, oy: 0, manual: Math.abs(ui.relPagina - 1) > 0.01, fit: 1 }, pliego: { k: 0, ox: 0, oy: 0, manual: false, fit: 1 } };
+  const cam = { pagina: { k: 0, ox: 0, oy: 0, manual: Math.abs(ui.relPagina - 1) > 0.01, fit: 1 }, pliego: { k: 0, ox: 0, oy: 0, manual: Math.abs(ui.relPliego - 1) > 0.01, fit: 1 } };
   let W = 0, H = 0, dpr = 1, rafId = 0;
   const trazo = (pts) => { const p = new Path2D(); pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y))); p.closePath(); return p; };
   const modo = () => (S.fase === "revisar" ? "pagina" : "pliego");
@@ -893,9 +894,11 @@
     const c = cam[m], lim = limites();
     const M = 28, ancho = lim.x1 - lim.x0, alto = lim.y1 - lim.y0;
     c.fit = Math.max(1e-6, Math.min((W - 2 * M) / ancho, (H - 2 * M) / alto));
+    // El pliego crece mientras busca: su zoom se recuerda respecto del ancho, que no cambia.
+    c.base = m === "pliego" ? Math.max(1e-6, (W - 2 * M) / ancho) : c.fit;
     if (!c.k || forzar) {
       const rel = m === "pagina" ? ui.relPagina : ui.relPliego;
-      c.k = c.fit * (c.manual ? rel : 1);
+      c.k = c.manual ? c.base * rel : c.fit;
       c.ox = (W - ancho * c.k) / 2; c.oy = (H - alto * c.k) / 2;
       if (c.manual && alto * c.k > H) c.oy = M;
     }
@@ -905,7 +908,7 @@
     const nk = Math.min(c.fit * 80, Math.max(c.fit * 0.15, c.k * factor));
     const f = nk / c.k;
     c.ox = px - (px - c.ox) * f; c.oy = py - (py - c.oy) * f; c.k = nk; c.manual = true;
-    if (m === "pagina") ui.relPagina = c.k / c.fit;
+    if (m === "pagina") ui.relPagina = c.k / c.base; else ui.relPliego = c.k / c.base;
     guardarUi(); pedirDibujo();
   }
   function mover(dx, dy) { const c = cam[modo()]; c.ox += dx; c.oy += dy; c.manual = true; pedirDibujo(); }
