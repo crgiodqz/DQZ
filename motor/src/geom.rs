@@ -271,6 +271,67 @@ pub fn unir(polis: &[&[Punto]]) -> Option<Vec<Punto>> {
     de_geo(&acum)
 }
 
+/// Área de la intersección de dos polígonos.
+pub fn area_interseccion(a: &[Punto], b: &[Punto]) -> f64 {
+    use geo::Area;
+    a_geo(a).intersection(&a_geo(b)).unsigned_area()
+}
+
+/// Casco convexo, antihorario.
+pub fn casco_convexo(puntos: &[Punto]) -> Vec<Punto> {
+    use geo::ConvexHull;
+    let mp = geo::MultiPoint::from(puntos.iter().map(|p| (p.x, p.y)).collect::<Vec<_>>());
+    let mut r: Vec<Punto> = mp.convex_hull().exterior().points().map(|p| Punto { x: p.x(), y: p.y() }).collect();
+    if r.len() > 1 && r.first() == r.last() {
+        r.pop();
+    }
+    antihorario(r)
+}
+
+/// Contorno de un grupo de polígonos para acomodarlo como una sola pieza:
+/// siempre contiene a todos. Si se tocan, la unión (sin agujeros); si no,
+/// un cierre morfológico (agrandar y achicar) que tapa los huecos chicos
+/// entre partes, y si queda partido o no gana contra el casco convexo
+/// ajustado por más de un 3 %, el casco.
+pub fn contorno_conjunto(polis: &[&[Punto]]) -> Vec<Punto> {
+    use geo::Area;
+    if polis.len() == 1 {
+        return polis[0].to_vec();
+    }
+    let todos: Vec<Punto> = polis.iter().flat_map(|p| p.iter().copied()).collect();
+    let casco = casco_convexo(&todos);
+    let area_casco = area(&casco);
+    let mut union = geo::MultiPolygon::new(vec![a_geo(polis[0])]);
+    for p in &polis[1..] {
+        union = union.union(&a_geo(p));
+    }
+    let candidato = if union.0.len() == 1 {
+        Some(union.clone())
+    } else {
+        // Cierre: agrandar hasta juntar y volver a achicar lo mismo.
+        let c = caja(&todos);
+        let lado = c.ancho().max(c.alto());
+        [0.02, 0.05, 0.1, 0.2].iter().find_map(|f| {
+            let d = lado * f;
+            let estilo = BufferStyle::new(d).line_join(LineJoin::Round(0.1));
+            let grande = union.buffer_with_style(estilo);
+            if grande.0.len() != 1 {
+                return None;
+            }
+            let estilo = BufferStyle::new(-d).line_join(LineJoin::Round(0.1));
+            let cerrado = grande.buffer_with_style(estilo).union(&union);
+            (cerrado.0.len() == 1).then_some(cerrado)
+        })
+    };
+    match candidato {
+        Some(mp) if mp.unsigned_area() < 0.97 * area_casco => {
+            // Solo el anillo exterior: los agujeros no le sirven al acomodo.
+            de_geo(&mp).unwrap_or(casco)
+        }
+        _ => casco,
+    }
+}
+
 /// Agranda el polígono `d` mm con uniones redondas. El arco se aproxima con
 /// cuerdas cada 0,1 rad, que quedan hasta `0,00125·d` adentro del círculo:
 /// quien necesite un mínimo estricto lo suma a `d`.

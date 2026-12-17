@@ -23,7 +23,7 @@ use crate::config::Configuracion;
 use crate::geom::{self, Matriz};
 use crate::pdf_in::{self, Caja, Pagina, Punto};
 use crate::pdf_out::{self, Colocacion, OpcionesSalida};
-use crate::piezas::{self, Deteccion, Motivo, Opciones};
+use crate::piezas::{self, Deteccion, Motivo, Opciones, Pieza};
 use crate::{verificar, verificar_salida};
 
 /// Error para mostrar: `mensaje` es para la usuaria; `detalle`, técnico.
@@ -88,6 +88,11 @@ pub struct MarcoVista {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct DescarteVista {
+    /// Índice (se usa en [`GrupoManual::descartes`]).
+    pub id: usize,
+    /// Se puede meter en un grupo (todo menos el marco y lo que ya es
+    /// parte del diseño de una pieza).
+    pub agrupable: bool,
     /// `marco`, `muy_grande`, `recorte_de_imagen`, `rebanadas`, `sombreado` o `contenido`.
     pub motivo: &'static str,
     /// Motivo en palabras.
@@ -115,6 +120,9 @@ pub struct Resumen {
     /// Ancho del marco principal (pista para el ancho del rollo), en cm.
     pub ancho_sugerido_cm: Option<f64>,
     pub descartes: Vec<DescarteVista>,
+    /// Piezas encimadas que se acomodan juntas si `juntar_adentro` (ids, de
+    /// a 2 o más).
+    pub juntadas: Vec<Vec<usize>>,
     pub dudosos: usize,
     pub area_total_mm2: f64,
     /// Avisos para la usuaria.
@@ -142,6 +150,10 @@ fn motivo(m: Motivo) -> (&'static str, &'static str) {
         Motivo::Sombreado => ("sombreado", "Relleno de degradé sin contorno"),
         Motivo::Contenido => ("contenido", "Parte del diseño de una pieza"),
     }
+}
+
+fn agrupable(det: &Deteccion, d: &piezas::Descarte) -> bool {
+    d.motivo != Motivo::Marco && !pdf_out::descarte_va_con_pieza(det, d)
 }
 
 fn para_dibujar(c: &[Punto], tol: f64) -> Vec<[f64; 2]> {
@@ -284,9 +296,12 @@ pub fn analizar(ruta: &Path, mut etapa: impl FnMut(&str)) -> Result<Analisis, Er
         descartes: det
             .descartes
             .iter()
-            .map(|d| {
+            .enumerate()
+            .map(|(id, d)| {
                 let (codigo, texto) = motivo(d.motivo);
                 DescarteVista {
+                    id,
+                    agrupable: agrupable(&det, d),
                     motivo: codigo,
                     texto,
                     dudoso: d.dudoso,
@@ -295,6 +310,7 @@ pub fn analizar(ruta: &Path, mut etapa: impl FnMut(&str)) -> Result<Analisis, Er
                 }
             })
             .collect(),
+        juntadas: piezas::juntar_encimadas(&det.piezas),
         dudosos,
         area_total_mm2: det.piezas.iter().map(|p| p.area).sum(),
         avisos,
@@ -318,6 +334,26 @@ pub struct ParametrosAcomodo {
     pub tiempo_s: f64,
     pub largo_max_cm: Option<f64>,
     pub semilla: u64,
+    /// Grupos armados a mano: se acomodan como una sola pieza.
+    pub grupos: Vec<GrupoManual>,
+    /// Acomodar juntas las piezas encimadas ([`Resumen::juntadas`]).
+    pub juntar_adentro: bool,
+}
+
+/// Piezas (ids de [`PiezaVista`]) y descartes (ids de [`DescarteVista`])
+/// que se mueven juntos, conservando sus posiciones.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GrupoManual {
+    pub piezas: Vec<usize>,
+    pub descartes: Vec<usize>,
+}
+
+/// Lo que se acomoda como una sola cosa.
+#[derive(Clone, Debug, Default)]
+struct Unidad {
+    piezas: Vec<usize>,
+    descartes: Vec<usize>,
 }
 
 impl Default for ParametrosAcomodo {
@@ -331,6 +367,8 @@ impl Default for ParametrosAcomodo {
             tiempo_s: c.tiempo_s,
             largo_max_cm: None,
             semilla: 0,
+            grupos: Vec::new(),
+            juntar_adentro: true,
         }
     }
 }
@@ -345,6 +383,14 @@ pub struct UbicacionVista {
     pub giro: f64,
     /// Matriz `[a, b, c, d, e, f]` de mm de página a mm del pliego:
     /// `x' = a·x + c·y + e`, `y' = b·x + d·y + f`.
+    pub matriz: Matriz,
+}
+
+/// Un descarte metido en un grupo, ubicado con su grupo.
+#[derive(Clone, Debug, Serialize)]
+pub struct DescarteUbicado {
+    /// Id de [`DescarteVista`].
+    pub descarte: usize,
     pub matriz: Matriz,
 }
 
@@ -379,6 +425,8 @@ pub struct ResultadoVista {
     pub avisos: Vec<String>,
     pub verificacion: VerificacionVista,
     pub ubicaciones: Vec<UbicacionVista>,
+    /// Descartes que van con algún grupo.
+    pub descartes: Vec<DescarteUbicado>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -391,13 +439,16 @@ pub struct AvanceVista {
     pub largo_mm: Option<f64>,
     pub aprovechamiento: Option<f64>,
     pub ubicaciones: Option<Vec<UbicacionVista>>,
+    pub descartes: Option<Vec<DescarteUbicado>>,
 }
 
 /// Búsqueda en curso sobre un [`Analisis`]; se guarda para "buscar más" y exportar.
 pub struct Acomodador {
     busqueda: Busqueda,
-    /// `ids[i]` = id de la pieza `i` de la búsqueda.
+    /// Ids de las piezas que se acomodan, ordenados.
     ids: Vec<usize>,
+    /// `unidades[i]` = lo que mueve la pieza `i` de la búsqueda.
+    unidades: Vec<Unidad>,
     /// Grupo (del resumen) de cada pieza, por id.
     grupo_de: Vec<usize>,
     largo_max_mm: Option<f64>,
@@ -441,6 +492,114 @@ impl Analisis {
         dir.join(format!("{base} - acomodado.pdf"))
     }
 
+    /// Junta las piezas tildadas en lo que se acomoda: los grupos a mano, las
+    /// encimadas (si se pidió) y el resto de a una. Orden estable por la
+    /// primera pieza (o descarte) de cada unidad.
+    fn unidades(&self, ids: &[usize], p: &ParametrosAcomodo) -> Result<Vec<Unidad>, ErrorDqz> {
+        let (n, nd) = (self.det.piezas.len(), self.det.descartes.len());
+        // Nodos: piezas 0..n, descartes n..n+nd.
+        let mut padre: Vec<usize> = (0..n + nd).collect();
+        fn raiz(p: &mut [usize], mut i: usize) -> usize {
+            while p[i] != i {
+                p[i] = p[p[i]];
+                i = p[i];
+            }
+            i
+        }
+        let mut unir = |a: usize, b: usize| {
+            let (ra, rb) = (raiz(&mut padre, a), raiz(&mut padre, b));
+            if ra != rb {
+                padre[rb.max(ra)] = ra.min(rb);
+            }
+        };
+        let tildada = |i: usize| ids.binary_search(&i).is_ok();
+        let mut usados = vec![false; n + nd];
+        for i in ids {
+            usados[*i] = true;
+        }
+        for g in &p.grupos {
+            if let Some(&malo) = g.piezas.iter().find(|&&i| i >= n) {
+                return Err(error_parametros("Un grupo tiene una pieza que no existe.", format!("pieza {malo} de {n}")));
+            }
+            if let Some(&malo) = g.descartes.iter().find(|&&d| d >= nd || !agrupable(&self.det, &self.det.descartes[d])) {
+                return Err(error_parametros("Un grupo tiene algo que no se puede agrupar.", format!("descarte {malo}")));
+            }
+            let miembros: Vec<usize> = g
+                .piezas
+                .iter()
+                .copied()
+                .filter(|&i| tildada(i))
+                .chain(g.descartes.iter().map(|&d| n + d))
+                .collect();
+            for &m in &miembros {
+                usados[m] = true;
+            }
+            for w in miembros.windows(2) {
+                unir(w[0], w[1]);
+            }
+        }
+        if p.juntar_adentro {
+            for g in &self.resumen.juntadas {
+                let miembros: Vec<usize> = g.iter().copied().filter(|&i| tildada(i)).collect();
+                for w in miembros.windows(2) {
+                    unir(w[0], w[1]);
+                }
+            }
+        }
+        let mut por_raiz: std::collections::BTreeMap<usize, Unidad> = Default::default();
+        for i in (0..n + nd).filter(|&i| usados[i]) {
+            let u = por_raiz.entry(raiz(&mut padre, i)).or_default();
+            if i < n {
+                u.piezas.push(i);
+            } else {
+                u.descartes.push(i - n);
+            }
+        }
+        Ok(por_raiz.into_values().collect())
+    }
+
+    /// La pieza que ve el acomodo para una unidad: la misma pieza si va sola;
+    /// si no, una con el contorno conjunto ([`geom::contorno_conjunto`]), el
+    /// área real sumada y el trazo más grueso.
+    fn pieza_de(&self, u: &Unidad) -> Pieza {
+        if u.piezas.len() == 1 && u.descartes.is_empty() {
+            return self.det.piezas[u.piezas[0]].clone();
+        }
+        let piezas = u.piezas.iter().map(|&i| &self.det.piezas[i]);
+        let descartes = u.descartes.iter().map(|&d| &self.det.descartes[d]);
+        // Los descartes se recortan con medio milímetro de margen (pdf_out).
+        let agrandados: Vec<Vec<Punto>> = descartes
+            .clone()
+            .map(|d| geom::agrandar(&d.contorno, 0.5).unwrap_or_else(|| d.contorno.clone()))
+            .collect();
+        let grosor = piezas.clone().map(|p| p.grosor).fold(0.0, f64::max);
+        // Cada pieza agrandada por la diferencia con el trazo más grueso, así
+        // `forma_para_acomodar` (que suma medio trazo) las cubre a todas.
+        let ajustadas: Vec<Vec<Punto>> = piezas
+            .clone()
+            .map(|p| {
+                let extra = (grosor - p.grosor) / 2.0;
+                if extra > 0.0 {
+                    geom::agrandar(&p.contorno, extra).unwrap_or_else(|| p.contorno.clone())
+                } else {
+                    p.contorno.clone()
+                }
+            })
+            .collect();
+        let polis: Vec<&[Punto]> = ajustadas.iter().chain(&agrandados).map(|v| &v[..]).collect();
+        let contorno = geom::contorno_conjunto(&polis);
+        let caja = geom::caja(&contorno);
+        Pieza {
+            id: u.piezas.first().copied().unwrap_or(usize::MAX),
+            area: piezas.clone().map(|p| p.area).sum::<f64>() + descartes.map(|d| d.area).sum::<f64>(),
+            contorno,
+            caja,
+            grosor,
+            objetos: Vec::new(),
+            marco: None,
+        }
+    }
+
     /// Valida los parámetros y prepara la búsqueda (no busca todavía).
     pub fn preparar(&self, p: &ParametrosAcomodo) -> Result<Acomodador, ErrorDqz> {
         if !(p.ancho_cm.is_finite() && p.ancho_cm >= 1.0 && p.ancho_cm <= 10_000.0) {
@@ -475,7 +634,8 @@ impl Analisis {
             return Err(ErrorDqz::nuevo("nada_elegido", "No hay ninguna pieza tildada para acomodar.", ""));
         }
         let op = Opciones::default();
-        let elegidas: Vec<_> = ids.iter().map(|&i| self.det.piezas[i].clone()).collect();
+        let unidades = self.unidades(&ids, p)?;
+        let elegidas: Vec<Pieza> = unidades.iter().map(|u| self.pieza_de(u)).collect();
         let (grupos, a_ref) = piezas::agrupar(&elegidas, &op);
         let formas: Vec<_> = grupos.iter().map(|g| piezas::forma_para_acomodar(&elegidas, g, &op)).collect();
         let opa = OpcionesAcomodo {
@@ -513,6 +673,7 @@ impl Analisis {
         Ok(Acomodador {
             busqueda,
             ids,
+            unidades,
             grupo_de: self.resumen.piezas.iter().map(|p| p.grupo).collect(),
             largo_max_mm: p.largo_max_cm.filter(|v| v.is_finite() && *v > 0.0).map(|v| v * 10.0),
             busquedas: 0,
@@ -521,20 +682,33 @@ impl Analisis {
     }
 }
 
+/// De las ubicaciones del acomodo (una por unidad) a una por pieza y por
+/// descarte: todos los de una unidad comparten la matriz.
+fn expandir(unidades: &[Unidad], grupo_de: &[usize], ac: &Acomodo) -> (Vec<UbicacionVista>, Vec<DescarteUbicado>) {
+    let mut piezas = Vec::new();
+    let mut descartes = Vec::new();
+    for u in &ac.ubicaciones {
+        let un = &unidades[u.pieza];
+        for &id in &un.piezas {
+            piezas.push(UbicacionVista { pieza: id, grupo: grupo_de[id], giro: u.giro, matriz: u.matriz });
+        }
+        for &d in &un.descartes {
+            descartes.push(DescarteUbicado { descarte: d, matriz: u.matriz });
+        }
+    }
+    piezas.sort_by_key(|u| u.pieza);
+    descartes.sort_by_key(|d| d.descarte);
+    (piezas, descartes)
+}
+
 fn fmt_cm(v: f64) -> String {
     let s = format!("{v:.1}");
     s.trim_end_matches('0').trim_end_matches('.').replace('.', ",")
 }
 
 impl Acomodador {
-    fn vista(&self, ac: &Acomodo) -> Vec<UbicacionVista> {
-        ac.ubicaciones
-            .iter()
-            .map(|u| {
-                let id = self.ids[u.pieza];
-                UbicacionVista { pieza: id, grupo: self.grupo_de[id], giro: u.giro, matriz: u.matriz }
-            })
-            .collect()
+    fn vista(&self, ac: &Acomodo) -> (Vec<UbicacionVista>, Vec<DescarteUbicado>) {
+        expandir(&self.unidades, &self.grupo_de, ac)
     }
 
     /// Ids de las piezas que se acomodan.
@@ -566,21 +740,15 @@ impl Acomodador {
                 format!("segundos = {segundos}"),
             ));
         }
-        let ids = self.ids.clone();
+        let unidades = self.unidades.clone();
         let grupo_de = self.grupo_de.clone();
         let mut avisar = |a: &Avance| {
-            let ubic = a.mejora.map(|ac| {
-                ac.ubicaciones
-                    .iter()
-                    .map(|u| UbicacionVista {
-                        pieza: ids[u.pieza],
-                        grupo: grupo_de[ids[u.pieza]],
-                        giro: u.giro,
-                        matriz: u.matriz,
-                    })
-                    .collect()
-            });
+            let (ubic, desc) = match a.mejora.map(|ac| expandir(&unidades, &grupo_de, ac)) {
+                Some((u, d)) => (Some(u), Some(d)),
+                None => (None, None),
+            };
             avance(&AvanceVista {
+                descartes: desc,
                 fase: a.fase,
                 segundos: a.segundos,
                 segundos_total: a.segundos_total,
@@ -612,6 +780,7 @@ impl Acomodador {
         if !v.ok {
             avisos.push("La verificación del acomodo encontró un problema: revisalo antes de imprimir.".into());
         }
+        let (ubicaciones, descartes) = self.vista(&ac);
         let r = ResultadoVista {
             ancho_mm: ac.ancho,
             largo_mm: ac.largo,
@@ -619,7 +788,7 @@ impl Acomodador {
             giro_grados: ac.giro,
             aprovechamiento: ac.aprovechamiento,
             area_piezas_mm2: ac.area_piezas,
-            piezas: ac.ubicaciones.len(),
+            piezas: ubicaciones.len(),
             segundos_busqueda: self.busqueda.segundos(),
             busquedas: self.busquedas,
             cancelado,
@@ -633,7 +802,8 @@ impl Acomodador {
                 dentro_del_ancho: v.ancho_ok,
                 sin_espejos: v.rigidas_ok,
             },
-            ubicaciones: self.vista(&ac),
+            ubicaciones,
+            descartes,
         };
         self.ultimo = Some(r.clone());
         Ok(r)
@@ -709,16 +879,23 @@ pub fn exportar(
         })?;
     }
     let mut doc = an.doc.clone();
-    let colocaciones: Vec<Colocacion> = acomodo
-        .ubicaciones
-        .iter()
-        .map(|u| Colocacion { pieza: ac.ids[u.pieza], matriz: u.matriz })
-        .collect();
+    let (ubic, desc) = ac.vista(acomodo);
+    let colocaciones: Vec<Colocacion> = ubic.iter().map(|u| Colocacion { pieza: u.pieza, matriz: u.matriz }).collect();
+    let descartes: Vec<Colocacion> = desc.iter().map(|d| Colocacion { pieza: d.descarte, matriz: d.matriz }).collect();
 
     etapa("armando", 0.1);
     let op = OpcionesSalida { unidad, ..Default::default() };
-    let inf = pdf_out::exportar(&mut doc, &an.pagina, &an.det, &colocaciones, acomodo.ancho, acomodo.largo, &op)
-        .map_err(error_exportar)?;
+    let inf = pdf_out::exportar_con_descartes(
+        &mut doc,
+        &an.pagina,
+        &an.det,
+        &colocaciones,
+        &descartes,
+        acomodo.ancho,
+        acomodo.largo,
+        &op,
+    )
+    .map_err(error_exportar)?;
 
     etapa("guardando", 0.4);
     let mut tmp = destino.as_os_str().to_owned();

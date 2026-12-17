@@ -38,6 +38,9 @@ use crate::piezas::{Deteccion, Motivo};
 /// Clave privada del diccionario de cada Form: índice de la pieza en
 /// [`Deteccion::piezas`] del PDF original.
 pub const CLAVE_PIEZA: &str = "DQZPieza";
+/// Como [`CLAVE_PIEZA`] para un descarte metido en un grupo: índice en
+/// [`Deteccion::descartes`] del PDF original.
+pub const CLAVE_DESCARTE: &str = "DQZDescarte";
 /// Prefijo del nombre de cada Form en los recursos de la página.
 pub const PREFIJO_FORMA: &str = "DQZ";
 
@@ -109,6 +112,33 @@ pub fn exportar(
     largo_mm: f64,
     op: &OpcionesSalida,
 ) -> Result<InformeSalida, String> {
+    exportar_con_descartes(doc, pagina, det, colocaciones, &[], ancho_mm, largo_mm, op)
+}
+
+/// Como [`exportar`], y además dibuja descartes que la usuaria metió en un
+/// grupo (`Colocacion::pieza` es el índice en [`Deteccion::descartes`]): cada
+/// uno es un Form propio con lo que dibuja y lo que recorta, con la clave
+/// [`CLAVE_DESCARTE`] en vez de [`CLAVE_PIEZA`].
+#[allow(clippy::too_many_arguments)]
+pub fn exportar_con_descartes(
+    doc: &mut Document,
+    pagina: &Pagina,
+    det: &Deteccion,
+    colocaciones: &[Colocacion],
+    descartes: &[Colocacion],
+    ancho_mm: f64,
+    largo_mm: f64,
+    op: &OpcionesSalida,
+) -> Result<InformeSalida, String> {
+    for c in descartes {
+        let d = det.descartes.get(c.pieza).ok_or_else(|| format!("el descarte {} no existe", c.pieza))?;
+        if d.motivo == Motivo::Marco || descarte_va_con_pieza(det, d) {
+            return Err(format!("el descarte {} no se puede dibujar suelto", c.pieza));
+        }
+        verificar_rigida(&c.matriz).map_err(|e| format!("descarte {}: {e}", c.pieza))?;
+    }
+    let promovidos: Vec<usize> = descartes.iter().map(|c| c.pieza).collect();
+    let n_piezas = det.piezas.len();
     if !(op.unidad > 0.0 && op.unidad.is_finite() && op.margen >= 0.0) {
         return Err("opciones de salida inválidas".into());
     }
@@ -157,7 +187,7 @@ pub fn exportar(
 
     // Árbol del contenido y dueños de cada objeto.
     let mut arbol = Arbol::construir(&ops);
-    let duenos = duenos(pagina, det, &mut inf);
+    let duenos = duenos(pagina, det, &promovidos, &mut inf);
     for (i, d) in duenos.iter().enumerate() {
         let Some(d) = d else { continue };
         let o = pagina.objetos[i].operador_pagina;
@@ -186,13 +216,34 @@ pub fn exportar(
 
     // Contenido de cada Form.
     let mut usados = vec![false; ops.len()];
-    let mut formas: Vec<(Vec<u8>, Vec<Punto>)> = Vec::with_capacity(colocaciones.len());
-    for c in colocaciones {
-        let pieza = &det.piezas[c.pieza];
+    // Qué se dibuja: (dueño, matriz, contorno, medio trazo, clave, índice).
+    let mut dibujos: Vec<(u32, Matriz, &[Punto], f64, &str, usize)> = colocaciones
+        .iter()
+        .map(|c| {
+            let p = &det.piezas[c.pieza];
+            (c.pieza as u32, c.matriz, &p.contorno[..], p.grosor / 2.0, CLAVE_PIEZA, c.pieza)
+        })
+        .chain(descartes.iter().enumerate().map(|(k, c)| {
+            let d = &det.descartes[c.pieza];
+            ((n_piezas + k) as u32, c.matriz, &d.contorno[..], 0.5, CLAVE_DESCARTE, c.pieza)
+        }))
+        .collect();
+    // En el orden en que se pintan en el original: lo que se pisa (piezas
+    // de un mismo grupo) queda arriba o abajo como estaba.
+    let primera_op = |duenio: u32| {
+        let objs = match det.piezas.get(duenio as usize) {
+            Some(p) => &p.objetos,
+            None => &det.descartes[promovidos[duenio as usize - n_piezas]].objetos,
+        };
+        objs.iter().map(|&o| pagina.objetos[o].operador_pagina).min().unwrap_or(usize::MAX)
+    };
+    dibujos.sort_by_key(|d| primera_op(d.0));
+    let mut formas: Vec<(Vec<u8>, Vec<Punto>)> = Vec::with_capacity(dibujos.len());
+    for &(duenio, _, contorno, medio_trazo, _, indice) in &dibujos {
         let mut em = Emision {
             datos: &datos,
             ops: &ops,
-            pieza: c.pieza as u32,
+            pieza: duenio,
             salida: Vec::new(),
             usados: &mut usados,
             copiadas: 0,
@@ -204,13 +255,13 @@ pub fn exportar(
         inf.operaciones_por_pieza.push(copiadas);
         inf.bytes_contenido += salida.len();
         if copiadas == 0 {
-            inf.avisar(format!("la pieza {} no tiene contenido propio", c.pieza));
+            inf.avisar(format!("la pieza {indice} no tiene contenido propio"));
         }
-        let recorte = match geom::agrandar(&pieza.contorno, pieza.grosor / 2.0 + op.margen) {
+        let recorte = match geom::agrandar(contorno, medio_trazo + op.margen) {
             Some(r) => r,
             None => {
-                inf.avisar(format!("no se pudo agrandar el contorno de la pieza {}", c.pieza));
-                pieza.contorno.clone()
+                inf.avisar(format!("no se pudo agrandar el contorno de la pieza {indice}"));
+                contorno.to_vec()
             }
         };
         formas.push((salida, recorte));
@@ -223,7 +274,7 @@ pub fn exportar(
     // Forms y contenido de la página.
     let mut xobjetos = Dictionary::new();
     let mut pagina_txt = String::new();
-    for (k, (c, (salida, recorte))) in colocaciones.iter().zip(formas).enumerate() {
+    for (k, (&(_, matriz, _, _, clave, indice), (salida, recorte))) in dibujos.iter().zip(formas).enumerate() {
         let en_unidades: Vec<Punto> = recorte
             .iter()
             .map(|p| Punto { x: p.x / k_in, y: p.y / k_in })
@@ -243,7 +294,7 @@ pub fn exportar(
             ),
         );
         dic.set("Resources", id_recursos);
-        dic.set(CLAVE_PIEZA, c.pieza as i64);
+        dic.set(clave, indice as i64);
         let mut flujo = Stream::new(dic, salida);
         flujo.compress().map_err(|e| e.to_string())?;
         let id = doc.add_object(flujo);
@@ -252,11 +303,11 @@ pub fn exportar(
 
         // De unidades del original a unidades de la salida.
         let cm = geom::luego(
-            geom::luego(escala(k_in), c.matriz),
+            geom::luego(escala(k_in), matriz),
             escala(1.0 / k_out),
         );
         if geom::determinante(&cm) <= 0.0 {
-            return Err(format!("pieza {}: la matriz final espeja", c.pieza));
+            return Err(format!("pieza {indice}: la matriz final espeja"));
         }
         pagina_txt += "q\n";
         pagina_txt += &format!(
@@ -393,13 +444,40 @@ fn num(x: f64, dec: usize) -> String {
 // ---------------------------------------------------------------------------
 // Dueños de los objetos.
 
+/// El descarte cae entero adentro de una pieza (caja con sus cuatro esquinas
+/// en el contorno): sale con ella. Si no, no sale, salvo que se lo meta en
+/// un grupo. Lo `Contenido` siempre va con su pieza; el marco nunca.
+pub fn descarte_va_con_pieza(det: &Deteccion, d: &crate::piezas::Descarte) -> bool {
+    if d.motivo == Motivo::Contenido {
+        return true;
+    }
+    let esquinas = [
+        Punto { x: d.caja.xmin, y: d.caja.ymin },
+        Punto { x: d.caja.xmax, y: d.caja.ymin },
+        Punto { x: d.caja.xmax, y: d.caja.ymax },
+        Punto { x: d.caja.xmin, y: d.caja.ymax },
+    ];
+    d.motivo != Motivo::Marco
+        && det.piezas.iter().any(|p| {
+            geom::caja_dentro(&d.caja, &p.caja, 1.0) && geom::contenido(&esquinas, &p.contorno, 1.0)
+        })
+}
+
 /// Por objeto pintado, las piezas (índices de `det.piezas`) a las que
 /// pertenece, ordenadas. `None` para lo que no pinta (recortes, Forms).
-fn duenos(pagina: &Pagina, det: &Deteccion, inf: &mut InformeSalida) -> Vec<Option<Vec<u32>>> {
+fn duenos(
+    pagina: &Pagina,
+    det: &Deteccion,
+    promovidos: &[usize],
+    inf: &mut InformeSalida,
+) -> Vec<Option<Vec<u32>>> {
     let objetos = &pagina.objetos;
     let mut de_pieza: HashMap<usize, Vec<u32>> = HashMap::new();
-    for (k, p) in det.piezas.iter().enumerate() {
-        for &o in &p.objetos {
+    // Los descartes metidos en un grupo son dueños como una pieza más, con
+    // índice `piezas.len() + k`.
+    let propios = det.piezas.iter().map(|p| &p.objetos).chain(promovidos.iter().map(|&d| &det.descartes[d].objetos));
+    for (k, objs) in propios.enumerate() {
+        for &o in objs {
             let v = de_pieza.entry(o).or_default();
             if !v.contains(&(k as u32)) {
                 v.push(k as u32);
@@ -412,21 +490,11 @@ fn duenos(pagina: &Pagina, det: &Deteccion, inf: &mut InformeSalida) -> Vec<Opti
     for m in &det.marcos {
         excluidos.extend(m.objetos.iter().copied());
     }
-    for d in &det.descartes {
-        if d.motivo == Motivo::Contenido {
+    for (di, d) in det.descartes.iter().enumerate() {
+        if d.motivo == Motivo::Contenido || promovidos.contains(&di) {
             continue;
         }
-        let esquinas = [
-            Punto { x: d.caja.xmin, y: d.caja.ymin },
-            Punto { x: d.caja.xmax, y: d.caja.ymin },
-            Punto { x: d.caja.xmax, y: d.caja.ymax },
-            Punto { x: d.caja.xmin, y: d.caja.ymax },
-        ];
-        let adentro = d.motivo != Motivo::Marco
-            && det.piezas.iter().any(|p| {
-                geom::caja_dentro(&d.caja, &p.caja, 1.0) && geom::contenido(&esquinas, &p.contorno, 1.0)
-            });
-        if !adentro {
+        if !descarte_va_con_pieza(det, d) {
             excluidos.extend(d.objetos.iter().copied());
         }
     }

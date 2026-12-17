@@ -508,6 +508,53 @@ pub fn forma_para_acomodar(piezas: &[Pieza], grupo: &Grupo, op: &Opciones) -> Ve
     })
 }
 
+/// Piezas que hay que acomodar juntas porque una está encima de otra.
+///
+/// Lo que está entero adentro de otra pieza ya es parte de su diseño (se
+/// descarta como [`Motivo::Contenido`] y sale con ella). Lo que hoy queda
+/// suelto es lo que se sale un poco del borde: un logo o un nombre que
+/// asoma, o dos partes de un mismo dibujo que se pisan. Una pieza se junta
+/// con otra más grande si al menos la mitad de su área cae adentro de ella.
+/// Los marcos del pliego no son piezas, así que nunca hacen de contenedor.
+/// Devuelve los grupos de 2 o más (índices de `piezas`), ordenados.
+pub fn juntar_encimadas(piezas: &[Pieza]) -> Vec<Vec<usize>> {
+    let n = piezas.len();
+    let mut padre: Vec<usize> = (0..n).collect();
+    fn raiz(p: &mut [usize], mut i: usize) -> usize {
+        while p[i] != i {
+            p[i] = p[p[i]];
+            i = p[i];
+        }
+        i
+    }
+    for a in 0..n {
+        for b in 0..n {
+            let (pa, pb) = (&piezas[a], &piezas[b]);
+            if a == b || pb.area > pa.area || (pb.area == pa.area && b < a) {
+                continue;
+            }
+            if pa.caja.interseccion(&pb.caja).is_none() {
+                continue;
+            }
+            if geom::area_interseccion(&pb.contorno, &pa.contorno) >= 0.5 * pb.area {
+                let (ra, rb) = (raiz(&mut padre, a), raiz(&mut padre, b));
+                padre[rb] = ra;
+            }
+        }
+    }
+    let mut por_raiz: HashMap<usize, Vec<usize>> = HashMap::new();
+    for i in 0..n {
+        let r = raiz(&mut padre, i);
+        por_raiz.entry(r).or_default().push(i);
+    }
+    let mut r: Vec<Vec<usize>> = por_raiz.into_values().filter(|g| g.len() >= 2).collect();
+    for g in &mut r {
+        g.sort_unstable();
+    }
+    r.sort();
+    r
+}
+
 /// Índice del marco que contiene más piezas.
 pub fn marco_principal(det: &Deteccion) -> Option<usize> {
     (0..det.marcos.len()).max_by_key(|&m| det.piezas.iter().filter(|p| p.marco == Some(m)).count())

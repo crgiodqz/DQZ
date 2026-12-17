@@ -16,14 +16,17 @@ use sha2::{Digest, Sha256};
 use crate::contenido;
 use crate::geom::{self, Matriz};
 use crate::pdf_in::{self, MM_POR_PUNTO, Punto};
-use crate::pdf_out::{self, CLAVE_PIEZA};
+use crate::pdf_out::{self, CLAVE_DESCARTE, CLAVE_PIEZA};
 use crate::piezas::{self, Opciones};
 
 /// Una pieza dibujada en la salida.
 #[derive(Clone, Debug, Serialize)]
 pub struct PiezaSalida {
-    /// Índice en `piezas::detectar(original).piezas`.
+    /// Índice en `piezas::detectar(original).piezas` (o en `.descartes`, si
+    /// `descarte`).
     pub pieza: usize,
+    /// Es un descarte que la usuaria metió en un grupo.
+    pub descarte: bool,
     /// Nombre del Form en los recursos de la página de salida.
     pub forma: String,
     /// `cm` tal como está en la página: de unidades del original a unidades
@@ -100,11 +103,12 @@ pub fn leer_salida(salida: &Document, unidad_original: f64) -> Result<Salida, St
                     .and_then(|o| salida.dereference(o).ok())
                     .and_then(|(_, o)| o.as_stream().ok())
                     .ok_or("Do de un Form que no está")?;
-                let pieza = forma
-                    .dict
-                    .get(CLAVE_PIEZA.as_bytes())
-                    .and_then(Object::as_i64)
-                    .map_err(|_| "un Form de la salida no dice qué pieza es")?;
+                let de = |clave: &str| forma.dict.get(clave.as_bytes()).and_then(Object::as_i64).ok();
+                let (pieza, descarte) = match (de(CLAVE_PIEZA), de(CLAVE_DESCARTE)) {
+                    (Some(p), None) => (p, false),
+                    (None, Some(d)) => (d, true),
+                    _ => return Err("un Form de la salida no dice qué pieza es".into()),
+                };
                 let cm = cm.ok_or("Do sin cm")?;
                 let matriz = geom::luego(
                     geom::luego(pdf_out::escala(1.0 / k_in), cm),
@@ -112,6 +116,7 @@ pub fn leer_salida(salida: &Document, unidad_original: f64) -> Result<Salida, St
                 );
                 piezas.push(PiezaSalida {
                     pieza: pieza as usize,
+                    descarte,
                     forma: String::from_utf8_lossy(nombre).into_owned(),
                     cm,
                     matriz,
@@ -161,13 +166,15 @@ pub fn piezas_para_comparar(original: &Document, salida: &Document) -> Result<Co
         .piezas
         .iter()
         .map(|p| {
-            let orig = det
-                .piezas
-                .get(p.pieza)
-                .ok_or_else(|| format!("la pieza {} no está en el original", p.pieza))?;
+            let contorno = if p.descarte {
+                det.descartes.get(p.pieza).map(|d| &d.contorno)
+            } else {
+                det.piezas.get(p.pieza).map(|o| &o.contorno)
+            }
+            .ok_or_else(|| format!("la pieza {} no está en el original", p.pieza))?;
             Ok(PiezaComparable {
                 pieza: p.pieza,
-                contorno: orig.contorno.clone(),
+                contorno: contorno.clone(),
                 matriz: p.matriz,
                 recorte: p.recorte.clone(),
             })
@@ -334,10 +341,12 @@ pub fn verificar_salida(original: &Document, salida: &Document) -> Result<Verifi
         if !pv.rigida {
             v.errores.push(format!("pieza {}: matriz no rígida o espejada {:?}", p.pieza, p.matriz));
         }
-        pv.recorte_contiene = pagina_det
-            .piezas
-            .get(p.pieza)
-            .is_some_and(|orig| geom::contenido(&orig.contorno, &p.recorte, 0.01));
+        let contorno = if p.descarte {
+            pagina_det.descartes.get(p.pieza).map(|d| &d.contorno)
+        } else {
+            pagina_det.piezas.get(p.pieza).map(|o| &o.contorno)
+        };
+        pv.recorte_contiene = contorno.is_some_and(|c| geom::contenido(c, &p.recorte, 0.01));
         if !pv.recorte_contiene {
             v.errores.push(format!("pieza {}: el recorte corta el contorno", p.pieza));
         }
@@ -384,7 +393,9 @@ pub fn verificar_salida(original: &Document, salida: &Document) -> Result<Verifi
     let det_s = piezas::detectar(&pagina_s, &Opciones::default());
     v.piezas_detectadas = det_s.piezas.len();
     let mut usadas = vec![false; det_s.piezas.len()];
-    for p in &s.piezas {
+    // Los descartes metidos en un grupo se vuelven a leer como descartes.
+    let dibujadas = s.piezas.iter().filter(|p| !p.descarte).count();
+    for p in s.piezas.iter().filter(|p| !p.descarte) {
         let Some(orig) = pagina_det.piezas.get(p.pieza) else { continue };
         let esperado = geom::transformar(&p.matriz, &orig.contorno);
         let c = geom::caja(&esperado);
@@ -405,12 +416,10 @@ pub fn verificar_salida(original: &Document, salida: &Document) -> Result<Verifi
         v.largo_detectado = c.ymax - c.ymin;
         v.ancho_detectado = c.xmax - c.xmin;
     }
-    if v.piezas_detectadas != s.piezas.len() || v.piezas_coinciden != s.piezas.len() {
+    if v.piezas_detectadas != dibujadas || v.piezas_coinciden != dibujadas {
         v.errores.push(format!(
             "reanálisis: {} piezas detectadas, {} coinciden, {} dibujadas",
-            v.piezas_detectadas,
-            v.piezas_coinciden,
-            s.piezas.len()
+            v.piezas_detectadas, v.piezas_coinciden, dibujadas
         ));
     }
     if !v.diferencias_recursos.is_empty() {
