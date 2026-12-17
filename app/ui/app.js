@@ -24,9 +24,12 @@
     tokenAnalisis: 0, cargaInicio: 0, hover: null, version: "",
     configAbierta: false, vacioPaso: null,
   };
-  let ui = { lateral: true, relPagina: 1, relPliego: 1 };
+  let ui = { lateral: true, relPagina: 1, relPliego: 1, sonido: true, volumen: 35 };
   try { ui = { ...ui, ...JSON.parse(localStorage.getItem("dqz-ui") || "{}") }; } catch (_) { /* sin guardado previo */ }
   const guardarUi = () => { try { localStorage.setItem("dqz-ui", JSON.stringify(ui)); } catch (_) { /* nada */ } };
+  const sonar = { bien: () => window.Sonido && Sonido.bien(), mal: () => window.Sonido && Sonido.mal(), aviso: () => window.Sonido && Sonido.aviso() };
+  function aplicarSonido() { if (window.Sonido) Sonido.configurar({ activo: ui.sonido !== false, volumen: (+ui.volumen || 0) / 100 }); }
+  aplicarSonido();
   window.__dqzEstado = S; // solo para pruebas
 
   // ------------------------------------------------------------------ errores
@@ -50,6 +53,7 @@
   }
   function mostrarError(err, extra = []) {
     const e = normalizar(err);
+    sonar.mal();
     const cont = $("banners");
     const id = "b-" + e.codigo;
     const previo = document.getElementById(id);
@@ -235,6 +239,7 @@
     prepararRevisar();
     S.fase = "revisar";
     vista();
+    sonar.bien();
   }
   function setCarga(etapa, pct) {
     const [txt, p] = etapa ? ETAPAS[etapa] : ["Listo", pct];
@@ -245,6 +250,7 @@
   function cancelarAnalisis() {
     // El motor termina el análisis (~1 s) pero ignoramos su resultado.
     S.tokenAnalisis++;
+    sonar.aviso();
     S.fase = S.resumen ? (S.resultado ? "resultado" : "revisar") : "vacio";
     vista();
   }
@@ -357,7 +363,7 @@
       piezas: [...S.tildadas], ancho_cm: parseNum($("in-ancho").value), separacion_cm: parseNum($("in-sep").value),
       giro_grados: c.giro_grados, tiempo_s: c.tiempo_s, largo_max_cm: c.largo_max_cm, semilla: 0,
     };
-    S.resultado = null; S.exportado = null; S.ubic = null; S.largoVivo = null; S.aprovVivo = null; S.lref = 0;
+    S.resultado = null; S.exportado = null; S.ubic = null; S.largoVivo = null; S.aprovVivo = null; S.lref = 0; S.avisoMaxDado = false;
     S.anchoMm = parametros.ancho_cm * 10; S.piezasN = parametros.piezas.length;
     cam.pliego.manual = false; cam.pliego.k = 0;
     iniciarBusqueda(parametros.tiempo_s);
@@ -384,6 +390,7 @@
     S.fase = "resultado";
     if (!cam.pliego.manual) cam.pliego.k = 0;
     vista(); renderAcomodo();
+    if (r.verificacion.ok) { if (r.cancelado || r.supera_largo_max) sonar.aviso(); else sonar.bien(); }
     if (!r.verificacion.ok) mostrarError({ codigo: "acomodo", mensaje: r.avisos[0] || "La verificación del acomodo encontró problemas. Revisalo antes de usarlo.", detalle: JSON.stringify(r.verificacion) });
   }
   async function buscarMas() {
@@ -462,6 +469,7 @@
       if (r.verificacion.ok) av.push(["check", "aviso info", `Verificado: sin superposiciones; separación mínima ${fmt(r.verificacion.separacion_minima_mm)} mm.`]);
       else av.push(["triangle-alert", "aviso", "La verificación encontró problemas en este acomodo. Revisalo antes de usarlo."]);
     } else if (corriendo && max != null && largo != null && largo / 10 > max) {
+      if (!S.avisoMaxDado) { S.avisoMaxDado = true; sonar.aviso(); }
       av.push(["triangle-alert", "aviso", `El pliego mide ${fmt(largo / 10)} cm y supera el máximo de ${fmt(max)} cm. Sigo buscando; podés exportarlo igual.`]);
     }
     $("a-avisos").innerHTML = av.map(([i, c, t]) => `<div class="${c}">${ic(i)}<span>${esc(t)}</span></div>`).join("");
@@ -516,6 +524,7 @@
         inf = await llamar("exportar", { ruta, sobrescribir: true });
       }
       S.exportando = null; S.exportado = inf; pie();
+      if (inf.verificacion_ok) sonar.bien();
       if (!inf.verificacion_ok) {
         mostrarError({ codigo: "exportar", mensaje: inf.avisos[0] || "El PDF se guardó, pero la verificación encontró problemas. Revisalo antes de mandarlo a imprimir.", detalle: (inf.errores_verificacion || []).join("\n") }, []);
       }
@@ -570,6 +579,9 @@
     const num = (v) => fmt(v, v % 1 ? 1 : 0);
     $("c-sep").value = num(c.separacion_cm);
     $("in-giro").value = String(c.giro_grados);
+    $("c-sonido").checked = ui.sonido !== false;
+    $("c-volumen").value = String(ui.volumen);
+    $("c-volumen").disabled = ui.sonido === false;
     $("c-tiempo").value = String(c.tiempo_s);
     $("c-mas").value = String(c.buscar_mas_s);
     $("c-carpeta").textContent = c.carpeta_salida || "Junto al PDF original";
@@ -597,6 +609,8 @@
   campoConfig("c-mas", "ce-mas", segOk, (v) => ({ buscar_mas_s: Math.round(v) }));
   campoConfig("c-lmax", "ce-lmax", (v) => (Number.isFinite(v) && v > 0 && v <= 100000 ? "" : "Poné un largo en cm mayor que 0."), (v) => ({ largo_max_cm: v }));
   campoConfig("c-uu", "ce-uu", (v) => (Number.isFinite(v) && v >= 1 && v <= 100 ? "" : "Poné un valor entre 1 y 100."), (v) => ({ userunit: v }));
+  $("c-sonido").onchange = (e) => { ui.sonido = e.target.checked; guardarUi(); aplicarSonido(); $("c-volumen").disabled = !ui.sonido; if (ui.sonido) sonar.aviso(); };
+  $("c-volumen").onchange = (e) => { ui.volumen = +e.target.value; guardarUi(); aplicarSonido(); sonar.aviso(); };
   $("in-giro").onchange = (e) => guardarConfig({ giro_grados: +e.target.value });
   $("c-lmax-on").onchange = (e) => {
     if (!e.target.checked) guardarConfig({ largo_max_cm: null });
@@ -662,6 +676,7 @@
       const nueva = await llamar("buscar_actualizacion");
       act.version = nueva ? nueva.version : null;
       $("b-nueva").hidden = !nueva;
+      if (nueva && !callado) sonar.bien();
       if (nueva) pintarAct(`Hay una versión nueva (${nueva.version}).`, { instalar: true });
       else if (!callado) pintarAct("Ya tenés la última versión.");
     } catch (e) {

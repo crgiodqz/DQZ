@@ -210,6 +210,12 @@
         </div>
       </section>
       <section>
+        <label class="casilla"><input type="checkbox" id="c-sonido"> Sonidos</label>
+        <label class="campo">Volumen de los sonidos
+          <input type="range" id="c-volumen" min="0" max="100" step="5" aria-label="Volumen de los sonidos">
+        </label>
+      </section>
+      <section>
         <details class="plegable" id="c-avanzado"><summary><svg class="i"><use href="#i-chevron-right"/></svg>Avanzado</summary>
           <div class="contenido">
             <label class="casilla"><input type="checkbox" id="c-lmax-on"> Avisar si el pliego supera un largo</label>
@@ -265,6 +271,7 @@
   </div>
 </dialog>
 
+<script src="sonido.js"></script>
 <script src="api.js"></script>
 <script src="app.js"></script>
 </body>
