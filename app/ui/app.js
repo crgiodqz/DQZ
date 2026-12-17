@@ -287,9 +287,10 @@
     $("carg-barra").firstElementChild.style.width = p + "%";
   }
   function cancelarAnalisis() {
-    // El motor termina el análisis (~1 s) pero ignoramos su resultado.
+    // El motor deja de analizar al terminar la etapa en curso; igual ignoramos su resultado.
     S.tokenAnalisis++;
     sonar.aviso();
+    api.invoke("cancelar").catch(() => { /* si ya terminó, no importa */ });
     S.fase = S.resumen ? (S.resultado ? "resultado" : "revisar") : "vacio";
     vista();
   }

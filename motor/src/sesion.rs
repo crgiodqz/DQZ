@@ -12,7 +12,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use lopdf::Document;
@@ -170,8 +170,26 @@ fn error_lectura(e: impl std::fmt::Display) -> ErrorDqz {
 }
 
 /// Lee y analiza el PDF. `etapa` recibe "leyendo", "interpretando" y "detectando".
-pub fn analizar(ruta: &Path, mut etapa: impl FnMut(&str)) -> Result<Analisis, ErrorDqz> {
+pub fn analizar(ruta: &Path, etapa: impl FnMut(&str)) -> Result<Analisis, ErrorDqz> {
+    analizar_cancelable(ruta, &AtomicBool::new(false), etapa)
+}
+
+/// Como [`analizar`], pero deja de trabajar (error `cancelado`) si `cancelar` se pone
+/// en `true`. Se mira entre etapas, así que corta en lo que tarda la etapa en curso.
+pub fn analizar_cancelable(
+    ruta: &Path,
+    cancelar: &AtomicBool,
+    mut etapa: impl FnMut(&str),
+) -> Result<Analisis, ErrorDqz> {
+    let cortar = || -> Result<(), ErrorDqz> {
+        if cancelar.load(Ordering::Relaxed) {
+            Err(ErrorDqz::nuevo("cancelado", "Se canceló el análisis.", ""))
+        } else {
+            Ok(())
+        }
+    };
     let inicio = Instant::now();
+    cortar()?;
     etapa("leyendo");
     let datos = fs::read(ruta).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
@@ -200,6 +218,7 @@ pub fn analizar(ruta: &Path, mut etapa: impl FnMut(&str)) -> Result<Analisis, Er
             "el PDF tiene /Encrypt",
         ));
     }
+    cortar()?;
     etapa("interpretando");
     let pagina = pdf_in::leer_documento(&doc).map_err(|e| match e {
         pdf_in::ErrorPdf::SinPaginas => {
@@ -207,9 +226,11 @@ pub fn analizar(ruta: &Path, mut etapa: impl FnMut(&str)) -> Result<Analisis, Er
         }
         _ => error_lectura(e),
     })?;
+    cortar()?;
     etapa("detectando");
     let op = Opciones::default();
     let det = piezas::detectar(&pagina, &op);
+    cortar()?;
     if det.piezas.is_empty() {
         return Err(ErrorDqz::nuevo(
             "sin_piezas",

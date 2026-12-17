@@ -127,3 +127,25 @@ fn juntar_encimadas_y_grupo_a_mano_con_descarte() {
     assert!(inf.verificacion_ok, "{:?}", inf.errores_verificacion);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn analisis_cancelado_corta_con_error() {
+    let dir = std::env::temp_dir().join(format!("dqz-cancelar-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pdf = dir.join("c.pdf");
+    std::fs::write(&pdf, pdf_sintetico()).unwrap();
+    // Cancelar a mitad de camino: al pasar a "interpretando".
+    let cancelar = AtomicBool::new(false);
+    let mut etapas = Vec::new();
+    let r = sesion::analizar_cancelable(&pdf, &cancelar, |e| {
+        etapas.push(e.to_string());
+        if e == "leyendo" {
+            cancelar.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    assert_eq!(r.err().unwrap().codigo, "cancelado");
+    assert_eq!(etapas, vec!["leyendo"]);
+    // Sin cancelar, el mismo archivo se analiza bien.
+    assert!(sesion::analizar_cancelable(&pdf, &AtomicBool::new(false), |_| {}).is_ok());
+    let _ = std::fs::remove_dir_all(dir);
+}

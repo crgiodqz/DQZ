@@ -234,7 +234,9 @@ async fn analizar(app: AppHandle, ruta: String) -> Res<Resumen> {
         let estado = app.state::<Estado>();
         let _o = Ocupado::tomar(&estado, "analizando")?;
         let ruta = PathBuf::from(ruta.trim().trim_matches('"'));
-        let an = sesion::analizar(&ruta, |e| {
+        // `cancelar` sirve también para dejar de analizar (Esc o Cancelar en la carga).
+        estado.cancelar.store(false, Ordering::Relaxed);
+        let an = sesion::analizar_cancelable(&ruta, &estado.cancelar, |e| {
             let _ = app.emit("analisis:etapa", EtapaAnalisis { etapa: e.into() });
         })?;
         let resumen = an.resumen().clone();

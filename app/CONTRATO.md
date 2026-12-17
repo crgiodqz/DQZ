@@ -87,7 +87,7 @@ parametros = { "piezas": [0, 1, 5] | null, "ancho_cm": 157, "separacion_cm": 0.5
 ```
   `piezas` = ids tildados (`null` = todas). Los demás campos son opcionales (por defecto: los de fábrica de la configuración); pasarlos siempre desde la configuración. Guarda `ancho_cm` como `ultimo_ancho_cm`.
   `grupos` (por defecto `[]`): cada grupo se acomoda como una sola pieza y sus miembros conservan las posiciones relativas del original. Solo cuentan las piezas tildadas; los descartes tienen que ser `agrupable`. Grupos que comparten algo se unen, y también con `juntadas` si `juntar_adentro` (por defecto `true`). Errores: `parametros` si un id no existe o no se puede agrupar; `pieza_no_entra` si el grupo entero no entra.
-- `cancelar()` → nada. La búsqueda en curso termina en menos de 1 s (salvo en los primeros 1-2 s, mientras arma la primera solución) y `acomodar`/`buscar_mas` devuelven el mejor resultado hasta ahora con `cancelado: true`: es un resultado válido y exportable.
+- `cancelar()` → nada. También corta un `analizar` en curso al terminar la etapa que está haciendo (falla con `cancelado`; la interfaz ya lo ignora). La búsqueda en curso termina en menos de 1 s (salvo en los primeros 1-2 s, mientras arma la primera solución) y `acomodar`/`buscar_mas` devuelven el mejor resultado hasta ahora con `cancelado: true`: es un resultado válido y exportable.
 - `buscar_mas({ segundos })` → `Resultado`. Sigue desde el mejor resultado (nunca empeora). `segundos: null` usa `configuracion.buscar_mas_s`. Mismas piezas y parámetros que el último `acomodar`.
 
 `Resultado`:
