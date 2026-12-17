@@ -790,7 +790,7 @@ dependencies = [
 
 [[package]]
 name = "dqz-app"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "dqz_motor",
  "serde",
@@ -805,7 +805,7 @@ dependencies = [
 
 [[package]]
 name = "dqz-cli"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "dqz_motor",
  "dqz_visual",
@@ -816,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "dqz_motor"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "geo",
  "jagua-rs",
@@ -831,7 +831,7 @@ dependencies = [
 
 [[package]]
 name = "dqz_visual"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "dqz_motor",
  "lopdf",
