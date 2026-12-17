@@ -117,6 +117,8 @@ Informe = { "ruta": "C:\\...\\moldes - acomodado.pdf", "bytes": 41700000, "segun
 ### Configuración
 - `leer_configuracion()` → `{ "configuracion": Configuracion, "ruta": "...\\configuracion.json", "aviso": string | null }` (`aviso` si el archivo estaba roto y se usaron los valores de fábrica).
 - `guardar_configuracion({ configuracion })` → `Configuracion` tal como quedó guardada (los valores fuera de rango vuelven al de fábrica).
+- `registrar_error({ entrada: { hacia, codigo, mensaje, detalle } })`: deja el error en `errores.jsonl` (carpeta de configuración, máx. 200 KB; también los panics de Rust). La carpeta del usuario se guarda como `%USERPROFILE%`.
+- `armar_informe({ parametros })` → texto (versión, Windows, últimos 8 errores, parámetros). `guardar_informe({ texto })` → ruta del `.txt` o `null`. Nada se envía solo.
 ```json
 Configuracion = { "separacion_cm": 0.5, "giro_grados": 0, "tiempo_s": 60, "buscar_mas_s": 120,
                   "largo_max_cm": null, "userunit": null, "tema": "claro" | "oscuro", "version_config": 1,
