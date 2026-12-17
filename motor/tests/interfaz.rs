@@ -41,3 +41,19 @@ fn la_casilla_silencia_y_el_modulo_es_seguro() {
     // Sin sonido por clic ni arrastre.
     assert!(!SONIDO_JS.contains("addEventListener") && !app.contains("onpointermove = () => sonar"));
 }
+
+#[test]
+fn el_informe_de_errores_esta_conectado() {
+    let app = app_js();
+    // Cada error mostrado se registra, y hay botón en cada aviso y en Configuración.
+    let f = app.split("function mostrarError").nth(1).unwrap();
+    assert!(f[..300].contains("registrarError(e)"));
+    assert!(app.contains("\"Copiar informe\""));
+    assert!(app.contains("addEventListener(\"error\"") && app.contains("unhandledrejection"));
+    assert!(INDEX.contains("id=\"c-informe-copiar\"") && INDEX.contains("id=\"c-informe-guardar\""));
+    // Y el lado Rust: comandos y panics.
+    let main = include_str!("../../app/src/main.rs");
+    for c in ["registrar_error,", "armar_informe,", "guardar_informe,", "set_hook"] {
+        assert!(main.contains(c), "falta {c}");
+    }
+}

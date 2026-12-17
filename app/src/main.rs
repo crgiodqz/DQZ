@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dqz_motor::config::Configuracion;
+use dqz_motor::informe::{self, EntradaError};
 use dqz_motor::sesion::{
     self, Acomodador, Analisis, AvanceVista, ErrorDqz, InformeExportacion, ParametrosAcomodo, Resumen, ResultadoVista,
 };
@@ -37,6 +38,8 @@ struct Estado {
     ruta_config: PathBuf,
     config: Mutex<Configuracion>,
     aviso_config: Mutex<Option<String>>,
+    /// Archivo local con los últimos errores (para el informe).
+    ruta_errores: PathBuf,
 }
 
 type Res<T> = Result<T, ErrorDqz>;
@@ -392,6 +395,61 @@ fn guardar_configuracion(estado: State<'_, Estado>, configuracion: Configuracion
     Ok(c)
 }
 
+// ------------------------------------------------------------------ informe
+
+fn usuario() -> String {
+    std::env::var("USERPROFILE").unwrap_or_default()
+}
+
+fn version_windows() -> String {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if let Ok(o) = std::process::Command::new("cmd").args(["/C", "ver"]).creation_flags(0x0800_0000).output() {
+            let t = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if !t.is_empty() {
+                return t;
+            }
+        }
+    }
+    std::env::consts::OS.to_string()
+}
+
+/// La interfaz avisa de un error (mostrado o no capturado) para dejarlo en el archivo local.
+#[tauri::command]
+fn registrar_error(estado: State<'_, Estado>, entrada: EntradaError) {
+    let e = EntradaError { fecha: informe::ahora(), version: env!("CARGO_PKG_VERSION").into(), ..entrada };
+    let _ = informe::registrar(&estado.ruta_errores, &e, &usuario(), informe::MAX_BYTES);
+}
+
+/// Texto del informe (versión, Windows, últimos errores y parámetros). No envía nada.
+#[tauri::command]
+fn armar_informe(estado: State<'_, Estado>, parametros: Option<String>) -> String {
+    let errores = informe::ultimos(&estado.ruta_errores, 8);
+    informe::armar(
+        env!("CARGO_PKG_VERSION"),
+        &version_windows(),
+        &errores,
+        &parametros.unwrap_or_default(),
+        &usuario(),
+    )
+}
+
+/// Guarda el informe como .txt donde elija la persona. `null` si cancela.
+#[tauri::command]
+async fn guardar_informe(app: AppHandle, texto: String) -> Res<Option<String>> {
+    en_hilo(move || {
+        let d = app.dialog().file().set_title("Guardar el informe").set_file_name("Informe DQZ.txt").add_filter("Texto", &["txt"]);
+        let Some(p) = d.blocking_save_file().and_then(|f| f.into_path().ok()) else {
+            return Ok(None);
+        };
+        let p = if p.extension().is_none() { p.with_extension("txt") } else { p };
+        std::fs::write(&p, texto).map_err(|e| error("guardar", "No pude guardar el informe.", format!("{}: {e}", p.display())))?;
+        Ok(Some(p.display().to_string()))
+    })
+    .await
+}
+
 // ------------------------------------------------------------------- estado
 
 #[derive(Serialize)]
@@ -456,6 +514,22 @@ fn main() {
             let dir = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("DQZ"));
             let ruta_config = dir.join("configuracion.json");
             let (config, aviso) = Configuracion::cargar(&ruta_config);
+            let ruta_errores = dir.join("errores.jsonl");
+            // Los panics de Rust también quedan en el registro.
+            let para_panic = ruta_errores.clone();
+            let anterior = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                let e = EntradaError {
+                    fecha: informe::ahora(),
+                    version: env!("CARGO_PKG_VERSION").into(),
+                    hacia: "en el motor".into(),
+                    codigo: "panic".into(),
+                    mensaje: "Falla interna del programa.".into(),
+                    detalle: info.to_string(),
+                };
+                let _ = informe::registrar(&para_panic, &e, &usuario(), informe::MAX_BYTES);
+                anterior(info);
+            }));
             app.manage(Estado {
                 analisis: Mutex::new(None),
                 acomodador: Mutex::new(None),
@@ -466,6 +540,7 @@ fn main() {
                 ruta_config,
                 config: Mutex::new(config),
                 aviso_config: Mutex::new(aviso),
+                ruta_errores,
             });
             Ok(())
         })
@@ -495,6 +570,9 @@ fn main() {
             exportar,
             leer_configuracion,
             guardar_configuracion,
+            registrar_error,
+            armar_informe,
+            guardar_informe,
             estado,
             programa::buscar_actualizacion,
             programa::instalar_actualizacion,

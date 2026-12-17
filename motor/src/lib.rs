@@ -6,6 +6,7 @@ pub mod config;
 pub mod contenido;
 pub mod dibujo;
 pub mod geom;
+pub mod informe;
 pub mod pdf_in;
 pub mod pdf_out;
 pub mod piezas;

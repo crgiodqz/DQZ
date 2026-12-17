@@ -54,6 +54,7 @@
   function mostrarError(err, extra = []) {
     const e = normalizar(err);
     sonar.mal();
+    registrarError(e);
     const cont = $("banners");
     const id = "b-" + e.codigo;
     const previo = document.getElementById(id);
@@ -81,9 +82,42 @@
       det.textContent = pre.hidden ? "Ver detalle" : "Ocultar detalle";
     };
     acc.appendChild(det);
+    const cop = document.createElement("button");
+    cop.className = "btn suave chico"; cop.type = "button"; cop.textContent = "Copiar informe";
+    cop.onclick = async () => { cop.textContent = (await copiarInforme()) ? "Informe copiado" : "No se pudo copiar"; };
+    acc.appendChild(cop);
     div.querySelector(":scope > button").onclick = () => div.remove();
     cont.appendChild(div);
     return div;
+  }
+  // ---------------------------------------------------------- informe de errores
+  const QUE_HACIA = { vacio: "sin PDF abierto", cargando: "leyendo el PDF", revisar: "revisando piezas", acomodando: "acomodando", resultado: "viendo el acomodo" };
+  function registrarError(e) {
+    try {
+      const hacia = (QUE_HACIA[S.fase] || S.fase) + (S.exportando ? " (exportando)" : "");
+      Promise.resolve(api.invoke("registrar_error", { entrada: { hacia, codigo: String(e.codigo || ""), mensaje: String(e.mensaje || ""), detalle: String(e.detalle || "") } })).catch(() => {});
+    } catch (_) { /* el registro nunca rompe la app */ }
+  }
+  window.addEventListener("error", (ev) => registrarError({ codigo: "js", mensaje: ev.message, detalle: `${ev.filename || ""}:${ev.lineno || ""}:${ev.colno || ""}` }));
+  window.addEventListener("unhandledrejection", (ev) => registrarError({ codigo: "js_promesa", mensaje: String((ev.reason && ev.reason.message) || ev.reason), detalle: String((ev.reason && ev.reason.stack) || "") }));
+  function parametrosInforme() {
+    const c = S.config, l = [`Pantalla: ${QUE_HACIA[S.fase] || S.fase}`];
+    if (S.resumen) l.push(`PDF: ${S.nombrePdf || "(abierto)"}`, `Piezas: ${S.tildadas.size} de ${S.resumen.piezas.length}`);
+    l.push(`Ancho: ${$("in-ancho").value || "—"} cm`, `Separación: ${c.separacion_cm} cm`, `Giro: ${c.giro_grados}°`, `Tiempo de búsqueda: ${c.tiempo_s} s`, `Tema: ${c.tema}`);
+    if (S.resultado) l.push(`Largo del pliego: ${fmt(S.resultado.largo_mm / 10)} cm`);
+    return l.join("\n");
+  }
+  async function textoInforme() { return api.invoke("armar_informe", { parametros: parametrosInforme() }); }
+  async function copiarInforme() {
+    try {
+      const t = await textoInforme();
+      try { await navigator.clipboard.writeText(t); }
+      catch (_) {
+        const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select();
+        const ok = document.execCommand("copy"); ta.remove(); if (!ok) throw new Error("copiar");
+      }
+      sonar.bien(); return true;
+    } catch (_) { return false; }
   }
   function limpiarBanners() { $("banners").innerHTML = ""; }
   async function llamar(cmd, args) {
@@ -211,6 +245,7 @@
     S.fase = "cargando";
     S.cargaInicio = performance.now();
     $("carg-archivo").textContent = ruta.split(/[\\/]/).pop();
+    S.nombrePdf = $("carg-archivo").textContent;
     setCarga("leyendo");
     vista();
     let resumen = null, error = null;
@@ -609,6 +644,11 @@
   campoConfig("c-mas", "ce-mas", segOk, (v) => ({ buscar_mas_s: Math.round(v) }));
   campoConfig("c-lmax", "ce-lmax", (v) => (Number.isFinite(v) && v > 0 && v <= 100000 ? "" : "Poné un largo en cm mayor que 0."), (v) => ({ largo_max_cm: v }));
   campoConfig("c-uu", "ce-uu", (v) => (Number.isFinite(v) && v >= 1 && v <= 100 ? "" : "Poné un valor entre 1 y 100."), (v) => ({ userunit: v }));
+  $("c-informe-copiar").onclick = async () => { $("c-informe-estado").textContent = (await copiarInforme()) ? "Informe copiado. Pegalo en el mensaje." : "No se pudo copiar el informe."; };
+  $("c-informe-guardar").onclick = async () => {
+    try { const r = await api.invoke("guardar_informe", { texto: await textoInforme() }); $("c-informe-estado").textContent = r ? "Guardado." : ""; if (r) sonar.bien(); }
+    catch (e) { mostrarError(e); }
+  };
   $("c-sonido").onchange = (e) => { ui.sonido = e.target.checked; guardarUi(); aplicarSonido(); $("c-volumen").disabled = !ui.sonido; if (ui.sonido) sonar.aviso(); };
   $("c-volumen").onchange = (e) => { ui.volumen = +e.target.value; guardarUi(); aplicarSonido(); sonar.aviso(); };
   $("in-giro").onchange = (e) => guardarConfig({ giro_grados: +e.target.value });

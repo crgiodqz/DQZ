@@ -227,6 +227,17 @@
       localStorage.setItem("dqz-sim-config", JSON.stringify(config));
       return { ...config };
     },
+    async registrar_error({ entrada }) {
+      const l = JSON.parse(localStorage.getItem("dqz-sim-errores") || "[]");
+      l.push({ ...entrada, fecha: new Date().toISOString(), version: "sim" });
+      localStorage.setItem("dqz-sim-errores", JSON.stringify(l.slice(-50)));
+    },
+    async armar_informe({ parametros }) {
+      const l = JSON.parse(localStorage.getItem("dqz-sim-errores") || "[]").slice(-8);
+      return `Informe de DQZ\nVersión: simulador\nWindows: (navegador)\n\nParámetros:\n${parametros || "(sin datos)"}\n\nÚltimos errores:\n` +
+        (l.length ? l.map((e) => `- ${e.fecha} [${e.codigo}] ${e.mensaje} · ${e.hacia}`).join("\n") : "(ninguno)") + "\n";
+    },
+    async guardar_informe() { return null; },
     async elegir_carpeta() { await espera(150); return "C:\\Muestras\\Salida"; },
     async buscar_actualizacion() {
       await espera(300);
